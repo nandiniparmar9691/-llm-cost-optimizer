@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { ArrowRight, CheckCircle2, Sparkles, TrendingDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,6 +8,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+interface HeroProps {
+  onNavigate: (path: string, sectionId?: string) => void;
+}
 
 interface HeroSampleBar {
   label: string;
@@ -27,7 +32,12 @@ const TRUST_HIGHLIGHTS: readonly string[] = [
   "Six major LLM providers",
 ];
 
-export function Hero() {
+export function Hero({ onNavigate }: HeroProps) {
+  const handleStartCalculator = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    onNavigate("/calculator");
+  };
+
   return (
     <section className="relative overflow-hidden border-b bg-gradient-to-b from-muted/50 via-background to-background">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
@@ -50,7 +60,7 @@ export function Hero() {
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Button asChild size="lg" className="h-11 px-6 text-sm font-semibold">
-                <a href="#calculator">
+                <a href="/calculator" onClick={handleStartCalculator}>
                   Calculate My LLM Costs
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </a>
