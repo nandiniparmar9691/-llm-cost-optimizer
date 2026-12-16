@@ -10,9 +10,10 @@ The project is being built for Meterline.
 
 **Day 1:** The landing page is completed. It includes the Navbar, Hero, Features, Cost Preview, How It Works, About and Footer sections.
 
+**Day 2:** The workload input form is completed. Users can add or remove multiple workloads, pick from 6 AI providers (with 3 models each), validate inputs, and keep their form data saved in browser LocalStorage.
+
 The following features will be added in the coming days:
 
-- Workload input form
 - AI model cost calculation
 - AI-based workload input
 - Cost comparison and results
