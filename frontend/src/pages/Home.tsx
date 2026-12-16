@@ -6,18 +6,22 @@ import { Hero } from "@/components/Hero";
 import { HowItWorks } from "@/components/HowItWorks";
 import { Navbar } from "@/components/Navbar";
 
-export function Home() {
+interface HomeProps {
+  onNavigate: (path: string, sectionId?: string) => void;
+}
+
+export function Home({ onNavigate }: HomeProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar />
+      <Navbar currentPath="/" onNavigate={onNavigate} />
       <main className="flex-1">
-        <Hero />
+        <Hero onNavigate={onNavigate} />
         <CostPreview />
         <Features />
         <HowItWorks />
         <AboutSection />
       </main>
-      <Footer />
+      <Footer onNavigate={onNavigate} />
     </div>
   );
 }
