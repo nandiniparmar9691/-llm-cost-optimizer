@@ -25,7 +25,9 @@ export function Calculator({ onNavigate }: CalculatorProps) {
             <span>Back to Home</span>
           </Button>
         </div>
-        <WorkloadFormSection />
+        <WorkloadFormSection
+          onCalculateResults={() => onNavigate("/results")}
+        />
       </main>
       <Footer onNavigate={onNavigate} />
     </div>

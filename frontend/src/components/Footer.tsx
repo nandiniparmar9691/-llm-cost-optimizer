@@ -17,6 +17,7 @@ const FOOTER_LINKS: readonly FooterLink[] = [
   { label: "How It Works", path: "/", sectionId: "how-it-works" },
   { label: "About", path: "/", sectionId: "about" },
   { label: "Calculator", path: "/calculator" },
+  { label: "Results", path: "/results" },
 ];
 
 export function Footer({ onNavigate }: FooterProps) {

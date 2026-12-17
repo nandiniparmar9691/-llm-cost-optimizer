@@ -1,28 +1,25 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Loader2,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
 } from "lucide-react";
+import { PlainEnglishIntakeCard } from "@/components/PlainEnglishIntakeCard";
 import { WorkloadCard } from "@/components/WorkloadCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  TASK_TYPES,
+  FALLBACK_PROVIDERS,
   createEmptyWorkload,
   getModelById,
-  getProviderById,
 } from "@/data/models";
+import { usePricingCatalog } from "@/lib/usePricingCatalog";
 import {
   clearWorkloadsFromStorage,
   loadWorkloadsFromStorage,
@@ -35,7 +32,20 @@ import type {
   WorkloadInput,
 } from "@/types/workload";
 
-export function WorkloadFormSection() {
+interface WorkloadFormSectionProps {
+  onCalculateResults?: () => void;
+}
+
+function formatUpdatedDate(isoString?: string): string {
+  if (!isoString) return "verified baseline";
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return isoString;
+  return parsed.toISOString().slice(0, 10);
+}
+
+export function WorkloadFormSection({
+  onCalculateResults,
+}: WorkloadFormSectionProps) {
   const [workloads, setWorkloads] = useState<WorkloadInput[]>(() =>
     loadWorkloadsFromStorage()
   );
@@ -43,18 +53,47 @@ export function WorkloadFormSection() {
     {}
   );
   const [statusMessage, setStatusMessage] = useState<
-    "idle" | "error" | "ready"
+    "idle" | "error" | "ai-loaded"
   >("idle");
 
+  const {
+    pricingData,
+    providers,
+    isLoading: isPricingLoading,
+    error: pricingError,
+    isStale,
+    staleReason,
+    reload: reloadPricing,
+  } = usePricingCatalog();
+
+  const activeProviders =
+    providers.length > 0 ? providers : FALLBACK_PROVIDERS;
+
+  const sanitizedWorkloads = workloads.map((item) => {
+    if (!item.provider) return item;
+    const providerValid = activeProviders.some((p) => p.id === item.provider);
+    if (!providerValid) {
+      return { ...item, provider: "" as const, modelId: "" };
+    }
+    if (
+      item.modelId &&
+      !isPricingLoading &&
+      !getModelById(item.provider, item.modelId, activeProviders)
+    ) {
+      return { ...item, modelId: "" };
+    }
+    return item;
+  });
+
   useEffect(() => {
-    saveWorkloadsToStorage(workloads);
-  }, [workloads]);
+    saveWorkloadsToStorage(sanitizedWorkloads);
+  }, [sanitizedWorkloads]);
 
   const handleUpdateWorkload = (updated: WorkloadInput) => {
     setWorkloads((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
     );
-    if (statusMessage === "ready") {
+    if (statusMessage === "ai-loaded") {
       setStatusMessage("idle");
     }
   };
@@ -105,9 +144,19 @@ export function WorkloadFormSection() {
     setStatusMessage("idle");
   };
 
+  const handleConfirmExtractedWorkloads = (extracted: WorkloadInput[]) => {
+    if (extracted.length === 0) return;
+    setWorkloads(extracted);
+    setErrorsById(validateAllWorkloads(extracted, activeProviders));
+    setStatusMessage("ai-loaded");
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const validationErrors = validateAllWorkloads(workloads);
+    const validationErrors = validateAllWorkloads(
+      sanitizedWorkloads,
+      activeProviders
+    );
     setErrorsById(validationErrors);
 
     if (Object.keys(validationErrors).length > 0) {
@@ -115,8 +164,8 @@ export function WorkloadFormSection() {
       return;
     }
 
-    saveWorkloadsToStorage(workloads);
-    setStatusMessage("ready");
+    saveWorkloadsToStorage(sanitizedWorkloads);
+    onCalculateResults?.();
   };
 
   const invalidWorkloadCount = Object.keys(errorsById).length;
@@ -134,9 +183,8 @@ export function WorkloadFormSection() {
               Enter Your AI Workloads
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Add each AI feature or background job separately—for example, a
-              support chatbot on OpenAI, summarisation on Gemini, and code
-              generation on Claude.
+              Describe your setup in plain English or enter each AI feature and
+              background job manually below.
             </p>
           </div>
 
@@ -152,14 +200,110 @@ export function WorkloadFormSection() {
           </Button>
         </div>
 
+        {/* Dynamic Pricing Status Banner */}
+        {isPricingLoading ? (
+          <div
+            role="status"
+            className="mb-6 flex items-center gap-2.5 rounded-xl border bg-background px-4 py-3 text-xs text-muted-foreground"
+          >
+            <Loader2
+              className="size-4 shrink-0 animate-spin text-primary"
+              aria-hidden="true"
+            />
+            <span>
+              Loading latest provider and model pricing from backend...
+            </span>
+          </div>
+        ) : pricingError || isStale ? (
+          <div
+            role="alert"
+            className="mb-6 flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle
+                className="mt-0.5 size-4 shrink-0 text-amber-700"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold">
+                  {pricingError
+                    ? "Pricing API Unavailable — Using Last Verified Pricing Data"
+                    : "Stale Pricing Notice — Using Last Verified Pricing Data"}
+                </p>
+                <p className="mt-0.5 leading-relaxed">
+                  {staleReason ??
+                    "Live pricing refresh could not complete. Calculations remain available using verified baseline prices."}{" "}
+                  (Last verified: {formatUpdatedDate(pricingData?.lastUpdated)})
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={reloadPricing}
+              className="shrink-0 bg-background"
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </Button>
+          </div>
+        ) : (
+          pricingData && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background px-4 py-2.5 text-xs text-muted-foreground">
+              <span className="flex items-center gap-2">
+                <CheckCircle2
+                  className="size-3.5 shrink-0 text-emerald-700"
+                  aria-hidden="true"
+                />
+                <span>
+                  Dynamic pricing synced via OpenRouter (
+                  {pricingData.metadata.openRouterMatchedCount}/
+                  {pricingData.metadata.totalModels} models live)
+                </span>
+              </span>
+              <span className="font-mono text-[11px]">
+                Updated: {formatUpdatedDate(pricingData.lastUpdated)}
+              </span>
+            </div>
+          )
+        )}
+
+        <PlainEnglishIntakeCard
+          providers={activeProviders}
+          isPricingLoading={isPricingLoading}
+          onConfirmExtractedWorkloads={handleConfirmExtractedWorkloads}
+        />
+
+        {statusMessage === "ai-loaded" && (
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm text-emerald-950">
+            <CheckCircle2
+              className="mt-0.5 size-4 shrink-0 text-emerald-700"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">
+                Extracted workloads loaded into the form
+              </p>
+              <p className="mt-0.5 text-xs">
+                Review or edit any fields below, then click{" "}
+                <span className="font-semibold">Calculate &amp; View Results</span>{" "}
+                to run the deterministic cost engine.
+              </p>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
-          {workloads.map((workload, index) => (
+          {sanitizedWorkloads.map((workload, index) => (
             <WorkloadCard
               key={workload.id}
               workload={workload}
               index={index}
-              canRemove={workloads.length > 1}
+              canRemove={sanitizedWorkloads.length > 1}
               errors={errorsById[workload.id] ?? {}}
+              providers={activeProviders}
+              isPricingLoading={isPricingLoading}
               onChange={handleUpdateWorkload}
               onRemove={handleRemoveWorkload}
               onClearFieldError={handleClearFieldError}
@@ -204,55 +348,11 @@ export function WorkloadFormSection() {
             </Button>
 
             <Button type="submit" size="lg" className="font-semibold">
-              <span>Continue</span>
+              <span>Calculate &amp; View Results</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </form>
-
-        {statusMessage === "ready" && (
-          <Card className="mt-6 border-emerald-200 bg-emerald-50/70">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2 text-emerald-900">
-                <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
-                <CardTitle className="text-base font-semibold">
-                  Workloads Saved Locally ({workloads.length}{" "}
-                  {workloads.length === 1 ? "workload" : "workloads"} ready)
-                </CardTitle>
-              </div>
-              <CardDescription className="text-emerald-900/90">
-                Your inputs are validated and stored safely in browser
-                LocalStorage. Deterministic cost calculation and optimization
-                recommendations will be available in the next development stage
-                (Day 3).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              {workloads.map((workload, index) => {
-                const provider = getProviderById(workload.provider);
-                const model = getModelById(workload.provider, workload.modelId);
-                const task = TASK_TYPES.find(
-                  (item) => item.value === workload.taskType
-                );
-                return (
-                  <div
-                    key={workload.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-background px-3 py-2 text-xs"
-                  >
-                    <span className="font-semibold text-foreground">
-                      {workload.name.trim() || `Workload ${index + 1}`}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {provider?.name} · {model?.name} ·{" "}
-                      {Number(workload.monthlyRequests).toLocaleString()}{" "}
-                      req/mo · {task?.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
       </div>
     </section>
   );

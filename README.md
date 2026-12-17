@@ -14,10 +14,10 @@ The project is being built for Meterline.
 
 **Day 3:** The deterministic cost calculation engine is completed. It calculates current monthly spend, model downgrades, prompt caching, 24-hour batch pricing, model routing, and Meterline's 20% committed capacity discount without double-counting, backed by 10 automated unit tests.
 
+**Day 4:** Plain-English AI Intake (backend Express API + schema validation + frontend review/fallback UI) and the Results Dashboard (summary cards, 3 visual charts, per-workload breakdowns, Top 3 model comparisons, and high/low-savings rules) are completed.
+
 The following features will be added in the coming days:
 
-- AI-based workload input
-- Cost comparison and results
 - Database and email integration
 - Shareable reports
 

@@ -18,13 +18,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  PROVIDERS,
   QUALITY_REQUIREMENTS,
   TASK_TYPES,
   getModelById,
   getModelsForProvider,
 } from "@/data/models";
+import type { ProviderCatalogEntry, ProviderModelOption } from "@/types/pricing";
 import type {
+  ProviderConfig,
   ProviderId,
   QualityRequirement,
   TaskType,
@@ -38,9 +39,22 @@ interface WorkloadCardProps {
   index: number;
   canRemove: boolean;
   errors: WorkloadErrors;
+  providers: readonly (ProviderCatalogEntry | ProviderConfig)[];
+  isPricingLoading?: boolean;
   onChange: (updated: WorkloadInput) => void;
   onRemove: (id: string) => void;
   onClearFieldError: (id: string, field: WorkloadErrorField) => void;
+}
+
+function isPricedModelOption(
+  model: unknown
+): model is ProviderModelOption {
+  return (
+    typeof model === "object" &&
+    model !== null &&
+    "inputPer1M" in model &&
+    "outputPer1M" in model
+  );
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -57,22 +71,32 @@ export function WorkloadCard({
   index,
   canRemove,
   errors,
+  providers,
+  isPricingLoading = false,
   onChange,
   onRemove,
   onClearFieldError,
 }: WorkloadCardProps) {
-  const availableModels = getModelsForProvider(workload.provider);
-  const selectedModel = getModelById(workload.provider, workload.modelId);
+  const availableModels = getModelsForProvider(workload.provider, providers);
+  const selectedModel = getModelById(
+    workload.provider,
+    workload.modelId,
+    providers
+  );
   const selectedQuality = QUALITY_REQUIREMENTS.find(
     (option) => option.value === workload.qualityRequirement
   );
 
   const handleProviderChange = (value: string) => {
     const nextProvider = value as ProviderId;
+    const nextModels = getModelsForProvider(nextProvider, providers);
+    const keepModelId = nextModels.some((m) => m.id === workload.modelId)
+      ? workload.modelId
+      : "";
     onChange({
       ...workload,
       provider: nextProvider,
-      modelId: "",
+      modelId: keepModelId,
     });
     onClearFieldError(workload.id, "provider");
     onClearFieldError(workload.id, "modelId");
@@ -102,6 +126,9 @@ export function WorkloadCard({
   const workloadLabel = workload.name.trim()
     ? `Workload ${index + 1}: ${workload.name.trim()}`
     : `Workload ${index + 1}`;
+
+  const providersDisabled = isPricingLoading && providers.length === 0;
+  const effectiveModelValue = selectedModel ? workload.modelId : "";
 
   return (
     <Card className="shadow-xs">
@@ -164,15 +191,22 @@ export function WorkloadCard({
             <Select
               value={workload.provider}
               onValueChange={handleProviderChange}
+              disabled={providersDisabled}
             >
               <SelectTrigger
                 id={`provider-${workload.id}`}
                 aria-invalid={Boolean(errors.provider)}
               >
-                <SelectValue placeholder="Select an AI provider" />
+                <SelectValue
+                  placeholder={
+                    providersDisabled
+                      ? "Loading providers..."
+                      : "Select an AI provider"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {PROVIDERS.map((provider) => (
+                {providers.map((provider) => (
                   <SelectItem key={provider.id} value={provider.id}>
                     {provider.name}
                   </SelectItem>
@@ -187,9 +221,9 @@ export function WorkloadCard({
               Model <span className="text-destructive">*</span>
             </Label>
             <Select
-              value={workload.modelId}
+              value={effectiveModelValue}
               onValueChange={handleModelChange}
-              disabled={!workload.provider}
+              disabled={!workload.provider || availableModels.length === 0}
             >
               <SelectTrigger
                 id={`model-${workload.id}`}
@@ -197,9 +231,11 @@ export function WorkloadCard({
               >
                 <SelectValue
                   placeholder={
-                    workload.provider
-                      ? "Select a model"
-                      : "Select a provider first"
+                    providersDisabled
+                      ? "Loading models..."
+                      : workload.provider
+                        ? "Select a model"
+                        : "Select a provider first"
                   }
                 />
               </SelectTrigger>
@@ -212,9 +248,23 @@ export function WorkloadCard({
               </SelectContent>
             </Select>
             {selectedModel && (
-              <p className="text-xs text-muted-foreground">
-                {selectedModel.summary}
-              </p>
+              <div className="space-y-0.5 text-xs text-muted-foreground">
+                <p>{selectedModel.summary}</p>
+                {isPricedModelOption(selectedModel) && (
+                  <p className="font-mono text-[11px]">
+                    ${selectedModel.inputPer1M}/1M in · $
+                    {selectedModel.outputPer1M}/1M out
+                    {selectedModel.cachingAvailable &&
+                    selectedModel.cachedInputPer1M !== null
+                      ? ` · Cache $${selectedModel.cachedInputPer1M}/1M`
+                      : " · Cache unavailable"}
+                    {selectedModel.batchAvailable &&
+                    selectedModel.batchInputPer1M !== null
+                      ? ` · Batch $${selectedModel.batchInputPer1M}/1M`
+                      : " · Batch unavailable"}
+                  </p>
+                )}
+              </div>
             )}
             <FieldError message={errors.modelId} />
           </div>

@@ -8,7 +8,7 @@ interface NavItem {
 }
 
 interface NavbarProps {
-  currentPath?: "/" | "/calculator";
+  currentPath?: "/" | "/calculator" | "/results";
   onNavigate: (path: string, sectionId?: string) => void;
 }
 

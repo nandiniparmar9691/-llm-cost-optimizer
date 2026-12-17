@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calculator } from "@/pages/Calculator";
 import { Home } from "@/pages/Home";
+import { Results } from "@/pages/Results";
 
-type AppRoute = "/" | "/calculator";
+type AppRoute = "/" | "/calculator" | "/results";
 
 function normalizeRoute(pathname: string): AppRoute {
-  return pathname === "/calculator" ? "/calculator" : "/";
+  if (pathname === "/calculator") return "/calculator";
+  if (pathname === "/results") return "/results";
+  return "/";
 }
 
 function App() {
@@ -44,6 +47,10 @@ function App() {
 
   if (route === "/calculator") {
     return <Calculator onNavigate={navigate} />;
+  }
+
+  if (route === "/results") {
+    return <Results onNavigate={navigate} />;
   }
 
   return <Home onNavigate={navigate} />;
