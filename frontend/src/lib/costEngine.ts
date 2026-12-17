@@ -82,10 +82,11 @@ function getAllowedTiers(
 
 export function getEligibleModels(
   taskType: TaskType,
-  qualityRequirement: QualityRequirement
+  qualityRequirement: QualityRequirement,
+  pricingCatalog: readonly ModelPricingRecord[] = MODEL_PRICING_CATALOG
 ): readonly ModelPricingRecord[] {
   const allowedTiers = getAllowedTiers(qualityRequirement);
-  return MODEL_PRICING_CATALOG.filter(
+  return pricingCatalog.filter(
     (model) =>
       allowedTiers.includes(model.tier) &&
       model.suitableTasks.includes(taskType)
@@ -176,9 +177,14 @@ function buildTopModelOptions(
   taskType: TaskType,
   qualityRequirement: QualityRequirement,
   monthlyInputTokens: number,
-  monthlyOutputTokens: number
+  monthlyOutputTokens: number,
+  pricingCatalog: readonly ModelPricingRecord[] = MODEL_PRICING_CATALOG
 ): readonly ModelComparisonOption[] {
-  const candidates = getEligibleModels(taskType, qualityRequirement)
+  const candidates = getEligibleModels(
+    taskType,
+    qualityRequirement,
+    pricingCatalog
+  )
     .map((model) => {
       const { totalCost } = calculateTokenCost(
         monthlyInputTokens,
@@ -192,12 +198,27 @@ function buildTopModelOptions(
     .slice(0, 3);
 
   return candidates.map(({ model, totalCost }) => {
-    let tradeOff = model.tierEvidence;
-    if (model.modelId === currentModel.modelId) {
-      tradeOff = `Your current model. ${model.tierEvidence}`;
-    } else if (model.tier !== currentModel.tier) {
-      tradeOff = `Moves from ${currentModel.tier} to ${model.tier} tier. ${model.tierEvidence}`;
+    const capabilities: string[] = [];
+    if (model.cachedInputPer1M !== null) {
+      capabilities.push(`Prompt caching ($${model.cachedInputPer1M}/1M)`);
     }
+    if (model.batchInputPer1M !== null) {
+      capabilities.push("24h Batch API (50% off)");
+    }
+    const advantages =
+      capabilities.length > 0
+        ? `${capabilities.join(" + ")}. ${model.tierEvidence}`
+        : model.tierEvidence;
+
+    let tradeOff = "Standard real-time pricing without provider batch or cache discounts.";
+    if (model.modelId === currentModel.modelId) {
+      tradeOff = "Your current baseline model; zero migration effort required.";
+    } else if (model.tier !== currentModel.tier) {
+      tradeOff = `Moves from ${currentModel.tier} to ${model.tier} tier; validate output quality on sample prompts before switching.`;
+    } else if (model.providerId !== currentModel.providerId) {
+      tradeOff = `Requires integrating ${model.providerName} API or routing through a multi-provider gateway.`;
+    }
+
     return {
       providerId: model.providerId,
       providerName: model.providerName,
@@ -205,6 +226,7 @@ function buildTopModelOptions(
       modelName: model.modelName,
       tier: model.tier,
       monthlyListCost: totalCost,
+      advantages,
       tradeOff,
     };
   });
@@ -261,8 +283,13 @@ export function analyzeWorkload(
 
   const taskType: TaskType = workload.taskType;
   const qualityRequirement: QualityRequirement = workload.qualityRequirement;
+  const pricingCatalog = options.pricingCatalog ?? MODEL_PRICING_CATALOG;
+  const routingPercentByTask =
+    options.routingPercentByTask ?? DEFAULT_ROUTING_PERCENT_BY_TASK;
+  const meterlineDiscountRate =
+    options.meterlineDiscountRate ?? METERLINE_COMMITTED_DISCOUNT_RATE;
 
-  const currentModel = getModelPricing(workload.modelId);
+  const currentModel = getModelPricing(workload.modelId, pricingCatalog);
   if (!currentModel || currentModel.providerId !== workload.provider) {
     throw new Error(
       `Pricing data not found for provider "${workload.provider}" and model "${workload.modelId}".`
@@ -320,7 +347,8 @@ export function analyzeWorkload(
   // Step 2: Model downgrade (strictly respecting qualityRequirement & suitableTasks)
   const eligibleModels = getEligibleModels(
     workload.taskType,
-    workload.qualityRequirement
+    workload.qualityRequirement,
+    pricingCatalog
   );
   let recommendedModel = currentModel;
   let costAfterDowngrade = currentMonthlyCost;
@@ -394,7 +422,7 @@ export function analyzeWorkload(
   const configuredRoutingPercent =
     options.routingPercentOverride !== undefined
       ? Math.min(100, Math.max(0, options.routingPercentOverride))
-      : DEFAULT_ROUTING_PERCENT_BY_TASK[workload.taskType];
+      : routingPercentByTask[workload.taskType];
 
   let routing: RoutingBreakdown = {
     status: "not-applicable",
@@ -419,7 +447,7 @@ export function analyzeWorkload(
     recommendedModel.tier !== "smallest" &&
     configuredRoutingPercent > 0
   ) {
-    const smallerCandidates = MODEL_PRICING_CATALOG.filter(
+    const smallerCandidates = pricingCatalog.filter(
       (candidate) =>
         candidate.tier === "smallest" &&
         candidate.suitableTasks.includes(taskType)
@@ -481,18 +509,18 @@ export function analyzeWorkload(
 
   // Step 6: Meterline 20% committed capacity discount on eligible standard list-price usage
   const meterlineSavings =
-    eligibleMeterlineListPriceCost * METERLINE_COMMITTED_DISCOUNT_RATE;
+    eligibleMeterlineListPriceCost * meterlineDiscountRate;
   const meterline = {
     status:
       meterlineSavings > 0
         ? ("applied" as const)
         : ("not-applicable" as const),
-    discountRate: METERLINE_COMMITTED_DISCOUNT_RATE,
+    discountRate: meterlineDiscountRate,
     eligibleListPriceCost: eligibleMeterlineListPriceCost,
     savings: meterlineSavings,
     explanation:
       meterlineSavings > 0
-        ? `Applies Meterline's flat 20% committed-capacity discount strictly to ${formatCurrency(eligibleMeterlineListPriceCost)}/mo of remaining standard list-price usage (excluding provider-cached and batch-discounted tokens), saving ${formatCurrency(meterlineSavings)}/mo.`
+        ? `Applies Meterline's flat ${Math.round(meterlineDiscountRate * 100)}% committed-capacity discount strictly to ${formatCurrency(eligibleMeterlineListPriceCost)}/mo of remaining standard list-price usage (excluding provider-cached and batch-discounted tokens), saving ${formatCurrency(meterlineSavings)}/mo.`
         : "All usage already receives provider-level cache or batch discounts, leaving $0.00 of standard list-price usage for Meterline's list-price discount.",
   };
 
@@ -549,7 +577,8 @@ export function analyzeWorkload(
       workload.taskType,
       workload.qualityRequirement,
       monthlyInputTokens,
-      monthlyOutputTokens
+      monthlyOutputTokens,
+      pricingCatalog
     ),
   };
 }

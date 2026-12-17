@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildProvidersFromPricing } from "../../data/models.ts";
 import { MODEL_PRICING_CATALOG, getModelPricing } from "../../data/pricing.ts";
+import {
+  buildVerifiedFallbackPricingResponse,
+  isValidPricingApiResponse,
+} from "../pricingApi.ts";
 import type { WorkloadInput } from "../../types/workload.ts";
 import {
   analyzeWorkload,
@@ -287,4 +292,60 @@ test("9. prevents double-counting: caching runs on replaced model and sum of ste
     recommendedPricing.outputPer1M
   ).totalCost;
   assert.ok(Math.abs(result.costAfterDowngrade - expectedPostDowngrade) < 1e-9);
+});
+
+test("10. accepts dynamic backend pricing catalog while preserving sequential savings without double-counting", () => {
+  // Simulate dynamic OpenRouter update lowering GPT-6.3 Astra to $6/$30
+  const dynamicCatalog = MODEL_PRICING_CATALOG.map((model) =>
+    model.modelId === "gpt-6.3-astra"
+      ? { ...model, inputPer1M: 6.0, outputPer1M: 30.0 }
+      : model
+  );
+
+  const workload = makeWorkload({
+    provider: "openai",
+    modelId: "gpt-6.3-astra",
+    monthlyRequests: "40000",
+    avgInputTokens: "1500",
+    avgOutputTokens: "500",
+    taskType: "chat",
+    qualityRequirement: "good-enough",
+    repeatedPrefixPercent: "40",
+    batchWaitPercent: "20",
+  });
+
+  const result = analyzeWorkload(workload, { pricingCatalog: dynamicCatalog });
+  // 60M * $6/1M + 20M * $30/1M = $360 + $600 = $960
+  assert.ok(Math.abs(result.currentMonthlyCost - 960) < 1e-9);
+
+  const sumOfLevers =
+    result.downgrade.savings +
+    result.caching.savings +
+    result.batch.savings +
+    result.routing.savings +
+    result.meterline.savings;
+  assert.ok(
+    Math.abs(result.currentMonthlyCost - result.optimizedMonthlyCost - sumOfLevers) < 1e-9
+  );
+});
+
+test("11. derived provider structure covers all 6 providers and 3 tiers without duplicate static definitions", () => {
+  const providers = buildProvidersFromPricing(MODEL_PRICING_CATALOG);
+  assert.equal(providers.length, 6);
+  for (const provider of providers) {
+    assert.equal(provider.models.length, 3);
+    assert.deepEqual(
+      provider.models.map((m) => m.tier),
+      ["flagship", "mid-tier", "smallest"]
+    );
+  }
+});
+
+test("12. verified fallback pricing payload validates cleanly and preserves all 6 providers", () => {
+  const fallback = buildVerifiedFallbackPricingResponse();
+  assert.equal(isValidPricingApiResponse(fallback), true);
+  assert.equal(fallback.stale, true);
+  assert.equal(fallback.providers.length, 6);
+  assert.equal(fallback.models.length, 18);
+  assert.equal(isValidPricingApiResponse({ ok: false }), false);
 });

@@ -1,5 +1,9 @@
-import { getModelById } from "@/data/models";
-import type { WorkloadErrors, WorkloadInput } from "@/types/workload";
+import { FALLBACK_PROVIDERS, getModelById } from "@/data/models";
+import type {
+  ProviderConfig,
+  WorkloadErrors,
+  WorkloadInput,
+} from "@/types/workload";
 
 function parseNumber(value: string): number | null {
   const trimmed = value.trim();
@@ -8,18 +12,23 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function validateWorkload(workload: WorkloadInput): WorkloadErrors {
+export function validateWorkload(
+  workload: WorkloadInput,
+  providers: readonly ProviderConfig[] = FALLBACK_PROVIDERS
+): WorkloadErrors {
   const errors: WorkloadErrors = {};
 
   if (!workload.provider) {
     errors.provider = "Please select a provider.";
+  } else if (!providers.some((provider) => provider.id === workload.provider)) {
+    errors.provider = "Please select a supported provider.";
   }
 
   if (!workload.modelId) {
     errors.modelId = "Please select a model.";
   } else if (
     workload.provider &&
-    !getModelById(workload.provider, workload.modelId)
+    !getModelById(workload.provider, workload.modelId, providers)
   ) {
     errors.modelId = "Please choose a valid model for the selected provider.";
   }
@@ -75,11 +84,12 @@ export function hasWorkloadErrors(errors: WorkloadErrors): boolean {
 }
 
 export function validateAllWorkloads(
-  workloads: readonly WorkloadInput[]
+  workloads: readonly WorkloadInput[],
+  providers: readonly ProviderConfig[] = FALLBACK_PROVIDERS
 ): Record<string, WorkloadErrors> {
   const result: Record<string, WorkloadErrors> = {};
   for (const workload of workloads) {
-    const errors = validateWorkload(workload);
+    const errors = validateWorkload(workload, providers);
     if (hasWorkloadErrors(errors)) {
       result[workload.id] = errors;
     }

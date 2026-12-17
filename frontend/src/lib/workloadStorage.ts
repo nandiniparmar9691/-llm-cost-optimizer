@@ -1,12 +1,13 @@
 import {
-  PROVIDERS,
   QUALITY_REQUIREMENTS,
   TASK_TYPES,
   createEmptyWorkload,
   createWorkloadId,
   getModelById,
 } from "@/data/models";
+import { getLastKnownProvidersForStorage } from "@/lib/pricingApi";
 import type {
+  ProviderConfig,
   ProviderId,
   QualityRequirement,
   TaskType,
@@ -15,10 +16,13 @@ import type {
 
 export const WORKLOAD_STORAGE_KEY = "llm-cost-optimizer:workloads:v1";
 
-function isProviderId(value: unknown): value is ProviderId {
+function isProviderId(
+  value: unknown,
+  providers: readonly ProviderConfig[]
+): value is ProviderId {
   return (
     typeof value === "string" &&
-    PROVIDERS.some((provider) => provider.id === value)
+    providers.some((provider) => provider.id === value)
   );
 }
 
@@ -40,18 +44,21 @@ function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
-function sanitizeStoredWorkload(raw: unknown): WorkloadInput | null {
+function sanitizeStoredWorkload(
+  raw: unknown,
+  providers: readonly ProviderConfig[]
+): WorkloadInput | null {
   if (typeof raw !== "object" || raw === null) {
     return null;
   }
 
   const record = raw as Record<string, unknown>;
-  const provider: ProviderId | "" = isProviderId(record.provider)
+  const provider: ProviderId | "" = isProviderId(record.provider, providers)
     ? record.provider
     : "";
   const rawModelId = asString(record.modelId);
   const modelId =
-    provider && getModelById(provider, rawModelId) ? rawModelId : "";
+    provider && getModelById(provider, rawModelId, providers) ? rawModelId : "";
 
   return {
     id: asString(record.id) || createWorkloadId(),
@@ -86,8 +93,9 @@ export function loadWorkloadsFromStorage(): WorkloadInput[] {
       return [createEmptyWorkload()];
     }
 
+    const knownProviders = getLastKnownProvidersForStorage();
     const sanitized = parsed
-      .map(sanitizeStoredWorkload)
+      .map((item) => sanitizeStoredWorkload(item, knownProviders))
       .filter((item): item is WorkloadInput => item !== null);
 
     return sanitized.length > 0 ? sanitized : [createEmptyWorkload()];

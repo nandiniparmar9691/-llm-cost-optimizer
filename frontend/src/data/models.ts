@@ -1,182 +1,76 @@
+import type { ModelPricingRecord } from "../types/cost.ts";
 import type {
   ModelOption,
+  ModelTier,
   ProviderConfig,
   ProviderId,
   QualityRequirementOption,
   TaskTypeOption,
   WorkloadInput,
-} from "@/types/workload";
+} from "../types/workload.ts";
+import { MODEL_PRICING_CATALOG } from "./pricing.ts";
 
-export const PROVIDERS: readonly ProviderConfig[] = [
-  {
-    id: "openai",
-    name: "OpenAI",
-    description: "GPT-6 flagship, balanced, and high-volume API models",
-    models: [
-      {
-        id: "gpt-6.3-astra",
-        name: "GPT-6.3 Astra",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "Complex reasoning, coding, and multi-step agents",
-      },
-      {
-        id: "gpt-6.2-sol",
-        name: "GPT-6.2 Sol",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Balanced everyday intelligence and production cost",
-      },
-      {
-        id: "gpt-6-luna",
-        name: "GPT-6 Luna",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "Low-latency, high-volume economy model",
-      },
-    ],
-  },
-  {
-    id: "anthropic",
-    name: "Anthropic",
-    description: "Claude Opus, Sonnet, and Haiku model tiers",
-    models: [
-      {
-        id: "claude-opus-5-5",
-        name: "Claude Opus 5.5",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "Deep reasoning, heavy analysis, and complex coding",
-      },
-      {
-        id: "claude-sonnet-5-5",
-        name: "Claude Sonnet 5.5",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Strong speed-to-intelligence balance for daily workloads",
-      },
-      {
-        id: "claude-haiku-5-5",
-        name: "Claude Haiku 5.5",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "Fast, low-cost model for support, tagging, and routing",
-      },
-    ],
-  },
-  {
-    id: "google-gemini",
-    name: "Google Gemini",
-    description: "Gemini Pro, Flash, and Flash-Lite developer models",
-    models: [
-      {
-        id: "gemini-3-pro-preview",
-        name: "Gemini 3 Pro Preview",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "Advanced multimodal reasoning and complex workflows",
-      },
-      {
-        id: "gemini-3.6-flash",
-        name: "Gemini 3.6 Flash",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Fast general-purpose coding and multi-step execution",
-      },
-      {
-        id: "gemini-3.5-flash-lite",
-        name: "Gemini 3.5 Flash-Lite",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "High-throughput budget tier for extraction and classification",
-      },
-    ],
-  },
-  {
-    id: "mistral",
-    name: "Mistral",
-    description: "Mistral Large, Small, and edge-friendly Ministral models",
-    models: [
-      {
-        id: "mistral-large-4",
-        name: "Mistral Large 4",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "Frontier-class reasoning, coding, and long context",
-      },
-      {
-        id: "mistral-small-2603",
-        name: "Mistral Small 4",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Efficient instruction following at lower latency",
-      },
-      {
-        id: "ministral-3-3b",
-        name: "Ministral 3 3B",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "Compact low-cost model for lightweight tasks",
-      },
-    ],
-  },
-  {
-    id: "deepseek",
-    name: "DeepSeek",
-    description: "DeepSeek V4 Pro, Flash, and distilled reasoning models",
-    models: [
-      {
-        id: "deepseek-v4-pro",
-        name: "DeepSeek-V4 Pro",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "Heavy-duty reasoning, math, and software engineering",
-      },
-      {
-        id: "deepseek-flash",
-        name: "DeepSeek-V4.1 Flash",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Balanced everyday model with 1M context and caching",
-      },
-      {
-        id: "deepseek-r1-distill-qwen-7b",
-        name: "DeepSeek-R1 Distill Qwen 7B",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "Compact distilled open-weight reasoning model",
-      },
-    ],
-  },
-  {
-    id: "open-weight",
-    name: "Hosted Open-Weight (Groq / Together)",
-    description: "Meta Llama models hosted on fast inference clouds",
-    models: [
-      {
-        id: "meta-llama/llama-4-maverick-17b-128e-instruct",
-        name: "Llama 4 Maverick 17B (128E)",
-        tier: "flagship",
-        tierLabel: "Flagship",
-        summary: "High-capacity MoE Llama model for coding and reasoning",
-      },
-      {
-        id: "llama-3.3-70b-versatile",
-        name: "Llama 3.3 70B Versatile",
-        tier: "mid-tier",
-        tierLabel: "Mid-tier",
-        summary: "Reliable 70B workhorse for general text and tool use",
-      },
-      {
-        id: "llama-3.1-8b-instant",
-        name: "Llama 3.1 8B Instant",
-        tier: "smallest",
-        tierLabel: "Smallest / Budget",
-        summary: "Ultra-fast, lowest-cost 8B model for simple tasks",
-      },
-    ],
-  },
-];
+export const TIER_LABELS: Readonly<Record<ModelTier, string>> = {
+  flagship: "Flagship",
+  "mid-tier": "Mid-tier",
+  smallest: "Smallest / Budget",
+};
+
+const PROVIDER_DESCRIPTIONS: Readonly<Record<ProviderId, string>> = {
+  openai: "GPT-6 flagship, balanced, and high-volume API models",
+  anthropic: "Claude Opus, Sonnet, and Haiku model tiers",
+  "google-gemini": "Gemini Pro, Flash, and Flash-Lite developer models",
+  mistral: "Mistral Large, Small, and edge-friendly Ministral models",
+  deepseek: "DeepSeek V4 Pro, Flash, and distilled reasoning models",
+  "open-weight": "Meta Llama models hosted on fast inference clouds",
+};
+
+/**
+ * Builds provider/model dropdown structures dynamically from pricing records,
+ * avoiding duplicate static model definitions in the frontend.
+ */
+export function buildProvidersFromPricing(
+  records: readonly ModelPricingRecord[]
+): readonly ProviderConfig[] {
+  const byProvider = new Map<
+    ProviderId,
+    { id: ProviderId; name: string; models: ModelOption[] }
+  >();
+
+  for (const record of records) {
+    let group = byProvider.get(record.providerId);
+    if (!group) {
+      group = {
+        id: record.providerId,
+        name: record.providerName,
+        models: [],
+      };
+      byProvider.set(record.providerId, group);
+    }
+
+    group.models.push({
+      id: record.modelId,
+      name: record.modelName,
+      tier: record.tier,
+      tierLabel: TIER_LABELS[record.tier],
+      summary: record.tierEvidence,
+    });
+  }
+
+  return Array.from(byProvider.values()).map((group) => ({
+    id: group.id,
+    name: group.name,
+    description: PROVIDER_DESCRIPTIONS[group.id] ?? group.name,
+    models: group.models,
+  }));
+}
+
+/**
+ * Verified fallback provider list derived from the verified pricing catalog,
+ * used only when the backend pricing API is unreachable and no cached response exists.
+ */
+export const FALLBACK_PROVIDERS: readonly ProviderConfig[] =
+  buildProvidersFromPricing(MODEL_PRICING_CATALOG);
 
 export const TASK_TYPES: readonly TaskTypeOption[] = [
   {
@@ -233,24 +127,29 @@ export const QUALITY_REQUIREMENTS: readonly QualityRequirementOption[] = [
 ];
 
 export function getProviderById(
-  providerId: ProviderId | ""
+  providerId: ProviderId | "",
+  providers: readonly ProviderConfig[] = FALLBACK_PROVIDERS
 ): ProviderConfig | undefined {
   if (!providerId) return undefined;
-  return PROVIDERS.find((provider) => provider.id === providerId);
+  return providers.find((provider) => provider.id === providerId);
 }
 
 export function getModelsForProvider(
-  providerId: ProviderId | ""
+  providerId: ProviderId | "",
+  providers: readonly ProviderConfig[] = FALLBACK_PROVIDERS
 ): readonly ModelOption[] {
-  return getProviderById(providerId)?.models ?? [];
+  return getProviderById(providerId, providers)?.models ?? [];
 }
 
 export function getModelById(
   providerId: ProviderId | "",
-  modelId: string
+  modelId: string,
+  providers: readonly ProviderConfig[] = FALLBACK_PROVIDERS
 ): ModelOption | undefined {
   if (!providerId || !modelId) return undefined;
-  return getModelsForProvider(providerId).find((model) => model.id === modelId);
+  return getModelsForProvider(providerId, providers).find(
+    (model) => model.id === modelId
+  );
 }
 
 export function createWorkloadId(): string {

@@ -41,6 +41,19 @@ export interface CostEngineOptions {
    * When omitted, the task-specific documented assumption is used.
    */
   routingPercentOverride?: number;
+  /**
+   * Optional dynamic pricing catalog fetched from GET /api/pricing.
+   * Defaults to the verified fallback catalog when omitted.
+   */
+  pricingCatalog?: readonly ModelPricingRecord[];
+  /**
+   * Optional routing share assumptions served by the backend.
+   */
+  routingPercentByTask?: Readonly<Record<TaskType, number>>;
+  /**
+   * Optional Meterline committed discount rate (defaults to 0.2).
+   */
+  meterlineDiscountRate?: number;
 }
 
 export interface OptimizationStepDetail {
@@ -76,6 +89,7 @@ export interface ModelComparisonOption {
   modelName: string;
   tier: ModelTier;
   monthlyListCost: number;
+  advantages: string;
   tradeOff: string;
 }
 

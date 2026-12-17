@@ -231,11 +231,11 @@ export const MODEL_PRICING_CATALOG: readonly ModelPricingRecord[] = [
     modelId: "mistral-large-4",
     modelName: "Mistral Large 4",
     tier: "flagship",
-    inputPer1M: 1.36,
-    outputPer1M: 4.18,
-    cachedInputPer1M: 0.14,
-    batchInputPer1M: 0.68,
-    batchOutputPer1M: 2.09,
+    inputPer1M: 0.7,
+    outputPer1M: 2.1,
+    cachedInputPer1M: 0.07,
+    batchInputPer1M: 0.35,
+    batchOutputPer1M: 1.05,
     suitableTasks: [
       "chat",
       "classification",
@@ -247,7 +247,7 @@ export const MODEL_PRICING_CATALOG: readonly ModelPricingRecord[] = [
     tierEvidence:
       "Mistral flagship frontier model with 1M context built for complex reasoning, coding, and agentic tasks.",
     pricingSourceUrl: "https://mistral.ai/pricing",
-    lastChecked: "2026-12-17",
+    lastChecked: "2026-12-18",
   },
   {
     providerId: "mistral",
@@ -372,11 +372,11 @@ export const MODEL_PRICING_CATALOG: readonly ModelPricingRecord[] = [
     modelId: "meta-llama/llama-4-maverick-17b-128e-instruct",
     modelName: "Llama 4 Maverick 17B (128E)",
     tier: "flagship",
-    inputPer1M: 0.2,
-    outputPer1M: 0.6,
-    cachedInputPer1M: 0.1,
-    batchInputPer1M: 0.1,
-    batchOutputPer1M: 0.3,
+    inputPer1M: 0.35,
+    outputPer1M: 1.0,
+    cachedInputPer1M: 0.17,
+    batchInputPer1M: null,
+    batchOutputPer1M: null,
     suitableTasks: [
       "chat",
       "classification",
@@ -386,9 +386,11 @@ export const MODEL_PRICING_CATALOG: readonly ModelPricingRecord[] = [
       "agentic",
     ],
     tierEvidence:
-      "Meta Llama 4 MoE flagship (17B active / 128 experts) hosted on Groq for coding, multi-turn chat, and reasoning.",
-    pricingSourceUrl: "https://groq.com/pricing",
-    lastChecked: "2026-12-17",
+      "Meta Llama 4 MoE flagship (17B active / 128 experts) hosted via serverless open-weight providers for coding, multi-turn chat, and reasoning.",
+    pricingSourceUrl: "https://openrouter.ai/meta-llama/llama-4-maverick",
+    lastChecked: "2026-12-18",
+    pricingNote:
+      "Groq/Together deprecated serverless Llama 4 Maverick; OpenRouter serverless pricing applies and 24h Batch API is unavailable.",
   },
   {
     providerId: "open-weight",
@@ -433,7 +435,8 @@ export const MODEL_PRICING_CATALOG: readonly ModelPricingRecord[] = [
 ];
 
 export function getModelPricing(
-  modelId: string
+  modelId: string,
+  catalog: readonly ModelPricingRecord[] = MODEL_PRICING_CATALOG
 ): ModelPricingRecord | undefined {
-  return MODEL_PRICING_CATALOG.find((record) => record.modelId === modelId);
+  return catalog.find((record) => record.modelId === modelId);
 }
