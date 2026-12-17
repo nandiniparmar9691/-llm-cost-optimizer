@@ -12,9 +12,10 @@ The project is being built for Meterline.
 
 **Day 2:** The workload input form is completed. Users can add or remove multiple workloads, pick from 6 AI providers (with 3 models each), validate inputs, and keep their form data saved in browser LocalStorage.
 
+**Day 3:** The deterministic cost calculation engine is completed. It calculates current monthly spend, model downgrades, prompt caching, 24-hour batch pricing, model routing, and Meterline's 20% committed capacity discount without double-counting, backed by 10 automated unit tests.
+
 The following features will be added in the coming days:
 
-- AI model cost calculation
 - AI-based workload input
 - Cost comparison and results
 - Database and email integration
