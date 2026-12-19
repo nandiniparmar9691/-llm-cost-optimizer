@@ -349,3 +349,38 @@ test("12. verified fallback pricing payload validates cleanly and preserves all 
   assert.equal(fallback.models.length, 18);
   assert.equal(isValidPricingApiResponse({ ok: false }), false);
 });
+
+test("13. top 3 model comparison strictly filters by task suitability and quality tier and sorts by cost", () => {
+  const codeFrontier = analyzeWorkload(
+    makeWorkload({
+      provider: "openai",
+      modelId: "gpt-6.3-astra",
+      taskType: "code-generation",
+      qualityRequirement: "must-stay-frontier",
+    })
+  );
+  assert.equal(codeFrontier.topModelOptions.length, 3);
+  assert.ok(codeFrontier.topModelOptions.every((opt) => opt.tier === "flagship"));
+  assert.ok(
+    codeFrontier.topModelOptions[0].monthlyListCost <=
+      codeFrontier.topModelOptions[1].monthlyListCost &&
+      codeFrontier.topModelOptions[1].monthlyListCost <=
+        codeFrontier.topModelOptions[2].monthlyListCost
+  );
+
+  const cheapestAgentic = analyzeWorkload(
+    makeWorkload({
+      provider: "openai",
+      modelId: "gpt-6.3-astra",
+      taskType: "agentic",
+      qualityRequirement: "cheapest-that-works",
+    })
+  );
+  assert.equal(cheapestAgentic.topModelOptions.length, 3);
+  // Economy models without agentic suitability (e.g., ministral-3-3b, llama-3.1-8b-instant) must not appear
+  assert.ok(
+    cheapestAgentic.topModelOptions.every(
+      (opt) => opt.modelId !== "ministral-3-3b" && opt.modelId !== "llama-3.1-8b-instant"
+    )
+  );
+});
