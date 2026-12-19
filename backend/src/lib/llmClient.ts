@@ -1,4 +1,12 @@
 import {
+  BudgetTrackingUnavailableError,
+  DailyBudgetExceededError,
+  GEMINI_MAX_OUTPUT_TOKENS,
+  LlmBudgetService,
+  llmBudgetService as defaultBudgetService,
+  type GeminiTokenUsage,
+} from "../services/llmBudgetService.ts";
+import {
   INTAKE_SYSTEM_PROMPT,
   buildIntakeUserPrompt,
 } from "./intakePrompt.ts";
@@ -7,7 +15,13 @@ import type { IntakeParseResponse } from "../types/intake.ts";
 
 export class IntakeServiceError extends Error {
   readonly statusCode: number;
-  readonly code: "AI_UNAVAILABLE" | "AI_TIMEOUT" | "AI_INVALID_OUTPUT" | "AI_REQUEST_FAILED";
+  readonly code:
+    | "AI_UNAVAILABLE"
+    | "AI_TIMEOUT"
+    | "AI_INVALID_OUTPUT"
+    | "AI_REQUEST_FAILED"
+    | "AI_DAILY_BUDGET_EXCEEDED"
+    | "AI_BUDGET_UNAVAILABLE";
 
   constructor(
     message: string,
@@ -22,11 +36,17 @@ export class IntakeServiceError extends Error {
 
 const REQUEST_TIMEOUT_MS = 12_000;
 
+interface GeminiCallResult {
+  rawText: string;
+  modelUsed: string;
+  usage: GeminiTokenUsage | null;
+}
+
 async function callGeminiApi(
   description: string,
   apiKey: string,
   model: string
-): Promise<{ rawText: string; modelUsed: string }> {
+): Promise<GeminiCallResult> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const response = await fetch(endpoint, {
@@ -45,6 +65,7 @@ async function callGeminiApi(
       ],
       generationConfig: {
         temperature: 0.1,
+        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
         responseMimeType: "application/json",
       },
     }),
@@ -62,17 +83,33 @@ async function callGeminiApi(
     candidates?: Array<{
       content?: { parts?: Array<{ text?: string }> };
     }>;
+    usageMetadata?: {
+      promptTokenCount?: unknown;
+      candidatesTokenCount?: unknown;
+    };
   };
+
+  const promptTokens = Number(data.usageMetadata?.promptTokenCount);
+  const candidatesTokens = Number(data.usageMetadata?.candidatesTokenCount);
+  const usage: GeminiTokenUsage | null =
+    Number.isFinite(promptTokens) &&
+    promptTokens >= 0 &&
+    Number.isFinite(candidatesTokens) &&
+    candidatesTokens >= 0
+      ? { inputTokens: promptTokens, outputTokens: candidatesTokens }
+      : null;
+
   const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) {
-    throw new IntakeServiceError(
+    const err = new IntakeServiceError(
       "LLM provider returned an empty response.",
       502,
       "AI_INVALID_OUTPUT"
     );
+    throw Object.assign(err, { usage });
   }
 
-  return { rawText, modelUsed: model };
+  return { rawText, modelUsed: model, usage };
 }
 
 async function callOpenAiApi(
@@ -121,8 +158,13 @@ async function callOpenAiApi(
   return { rawText, modelUsed: model };
 }
 
+export interface ParseWorkloadOptions {
+  budgetService?: LlmBudgetService;
+}
+
 export async function parseWorkloadDescription(
-  description: string
+  description: string,
+  options: ParseWorkloadOptions = {}
 ): Promise<IntakeParseResponse> {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
@@ -139,12 +181,52 @@ export async function parseWorkloadDescription(
   try {
     if (geminiKey) {
       const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-      llmOutput = await callGeminiApi(description, geminiKey, geminiModel);
+      const budgetService = options.budgetService ?? defaultBudgetService;
+      const userPrompt = buildIntakeUserPrompt(description);
+      const totalChars = INTAKE_SYSTEM_PROMPT.length + userPrompt.length;
+
+      const reservation = await budgetService.reserveForGemini(
+        totalChars,
+        geminiModel
+      );
+
+      let recordedUsage: GeminiTokenUsage | null = null;
+      try {
+        const result = await callGeminiApi(description, geminiKey, geminiModel);
+        recordedUsage = result.usage;
+        llmOutput = { rawText: result.rawText, modelUsed: result.modelUsed };
+      } catch (err) {
+        if (
+          typeof err === "object" &&
+          err !== null &&
+          "usage" in err &&
+          (err as { usage?: GeminiTokenUsage | null }).usage
+        ) {
+          recordedUsage = (err as { usage: GeminiTokenUsage }).usage;
+        }
+        throw err;
+      } finally {
+        await budgetService.finalizeForGemini(reservation, recordedUsage);
+      }
     } else {
       const openaiModel = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
       llmOutput = await callOpenAiApi(description, openaiKey!, openaiModel);
     }
   } catch (error) {
+    if (error instanceof DailyBudgetExceededError) {
+      throw new IntakeServiceError(
+        error.message,
+        error.statusCode,
+        "AI_DAILY_BUDGET_EXCEEDED"
+      );
+    }
+    if (error instanceof BudgetTrackingUnavailableError) {
+      throw new IntakeServiceError(
+        error.message,
+        error.statusCode,
+        "AI_BUDGET_UNAVAILABLE"
+      );
+    }
     if (error instanceof IntakeServiceError) {
       throw error;
     }
