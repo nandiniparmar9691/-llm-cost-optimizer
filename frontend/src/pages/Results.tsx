@@ -1,18 +1,16 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Bell,
-  CheckCircle2,
   Edit3,
-  Info,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { LeadCaptureCard } from "@/components/LeadCaptureCard";
 import { Navbar } from "@/components/Navbar";
 import { SavingsCharts } from "@/components/SavingsCharts";
 import { Badge } from "@/components/ui/badge";
@@ -24,8 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { analyzeWorkloads, formatCurrency } from "@/lib/costEngine";
 import { usePricingCatalog } from "@/lib/usePricingCatalog";
 import { loadWorkloadsFromStorage } from "@/lib/workloadStorage";
@@ -35,8 +31,6 @@ import type { OptimizationStatus, WorkloadCostBreakdown } from "@/types/cost";
 interface ResultsProps {
   onNavigate: (path: string, sectionId?: string) => void;
 }
-
-const PRICE_WATCH_STORAGE_KEY = "llm-cost-optimizer:price-watch:v1";
 
 function formatUpdatedDate(isoString?: string): string {
   if (!isoString) return "verified baseline";
@@ -239,9 +233,6 @@ function WorkloadBreakdownCard({
 }
 
 export function Results({ onNavigate }: ResultsProps) {
-  const [priceWatchEmail, setPriceWatchEmail] = useState("");
-  const [priceWatchSaved, setPriceWatchSaved] = useState(false);
-  const [priceWatchError, setPriceWatchError] = useState<string | null>(null);
   const [storedWorkloads] = useState(() => loadWorkloadsFromStorage());
 
   const {
@@ -273,25 +264,6 @@ export function Results({ onNavigate }: ResultsProps) {
       hasValidWorkloads: true,
     };
   }, [pricingData, providers, storedWorkloads]);
-
-  const handlePriceWatchSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = priceWatchEmail.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setPriceWatchError("Please enter a valid email address.");
-      return;
-    }
-    try {
-      window.localStorage.setItem(
-        PRICE_WATCH_STORAGE_KEY,
-        JSON.stringify({ email: trimmed, savedAt: new Date().toISOString() })
-      );
-    } catch {
-      // Ignore localStorage quota issues safely
-    }
-    setPriceWatchError(null);
-    setPriceWatchSaved(true);
-  };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -542,77 +514,17 @@ export function Results({ onNavigate }: ResultsProps) {
                 </Card>
               )}
 
-              {/* Special Condition 2: Savings < $50/mo -> Honest report + "Tell me when prices drop" */}
-              {analysis.totalMonthlySavings < 50 && (
-                <Card className="border-amber-300 bg-amber-50/70">
-                  <CardHeader>
-                    <div className="flex items-center gap-2 text-amber-950">
-                      <Info className="size-5 shrink-0" aria-hidden="true" />
-                      <CardTitle className="text-lg">
-                        Your Current Setup Is Already Efficient
-                      </CardTitle>
-                    </div>
-                    <CardDescription className="text-amber-950/90">
-                      Total estimated savings are{" "}
-                      <span className="font-semibold">
-                        {formatCurrency(analysis.totalMonthlySavings)}/mo
-                      </span>{" "}
-                      (under $50/month). We report this honestly rather than
-                      inventing artificial savings.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    {priceWatchSaved ? (
-                      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-background p-3 text-xs text-emerald-900">
-                        <CheckCircle2
-                          className="size-4 shrink-0 text-emerald-700"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          Saved locally for{" "}
-                          <span className="font-semibold">{priceWatchEmail}</span>
-                          . Backend price-drop email alerts will be enabled in
-                          the Day 5 release.
-                        </span>
-                      </div>
-                    ) : (
-                      <form
-                        onSubmit={handlePriceWatchSubmit}
-                        className="flex flex-col gap-3 sm:flex-row sm:items-end"
-                      >
-                        <div className="flex-1 space-y-1.5">
-                          <Label
-                            htmlFor="price-drop-email"
-                            className="text-xs font-semibold text-amber-950"
-                          >
-                            Tell me when prices drop for my stack
-                          </Label>
-                          <Input
-                            id="price-drop-email"
-                            type="email"
-                            placeholder="you@company.com"
-                            value={priceWatchEmail}
-                            onChange={(e) => {
-                              setPriceWatchEmail(e.target.value);
-                              setPriceWatchError(null);
-                            }}
-                            className="bg-background"
-                          />
-                          {priceWatchError && (
-                            <p className="text-xs font-medium text-destructive">
-                              {priceWatchError}
-                            </p>
-                          )}
-                        </div>
-                        <Button type="submit" variant="default">
-                          <Bell className="size-4" aria-hidden="true" />
-                          <span>Tell me when prices drop for my stack</span>
-                        </Button>
-                      </form>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
+              {/* Special Condition 2: Savings < $50/mo -> Honest price-drop signup; otherwise standard lead capture */}
+              <LeadCaptureCard
+                mode={
+                  analysis.totalMonthlySavings < 50
+                    ? "price-watch"
+                    : "standard"
+                }
+                currentMonthlySpend={analysis.totalCurrentMonthlyCost}
+                optimizedMonthlySpend={analysis.totalOptimizedMonthlyCost}
+                monthlySavings={analysis.totalMonthlySavings}
+              />
 
               {/* Charts */}
               <SavingsCharts analysis={analysis} />
