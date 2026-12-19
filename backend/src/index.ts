@@ -1,4 +1,5 @@
-import "dotenv/config";
+
+import "./config/env.ts";
 import cors from "cors";
 import express, { type Request, type Response } from "express";
 import {
@@ -19,34 +20,46 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = express();
-  const allowedOrigin = process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:5173";
-  const activePricingService = options.pricingService ?? defaultPricingService;
 
-  app.use(
-    cors({
-      origin: allowedOrigin,
-    })
-  );
+  const allowedOrigin =
+    process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:5173";
+
+  const activePricingService =
+    options.pricingService ?? defaultPricingService;
+
+  app.use(cors({ origin: allowedOrigin }));
   app.use(express.json({ limit: "32kb" }));
 
+  // Backend health check
   app.get("/api/health", (_req: Request, res: Response) => {
     const aiConfigured = Boolean(
-      process.env.GEMINI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim()
     );
-    res.json({ ok: true, aiConfigured });
+
+    res.json({
+      ok: true,
+      aiConfigured,
+    });
   });
 
+  // Dynamic pricing API
   app.use("/api/pricing", createPricingRouter(activePricingService));
 
+  // Plain-English AI Intake API
   app.post("/api/intake/parse", async (req: Request, res: Response) => {
     const body = req.body as { description?: unknown } | undefined;
+
     const description =
-      typeof body?.description === "string" ? body.description.trim() : "";
+      typeof body?.description === "string"
+        ? body.description.trim()
+        : "";
 
     if (description.length < 10) {
       res.status(400).json({
         code: "INVALID_INPUT",
-        error: "Please enter at least 10 characters describing your AI workload.",
+        error:
+          "Please enter at least 10 characters describing your AI workload.",
         fallbackToManual: true,
       });
       return;
@@ -76,7 +89,8 @@ export function createApp(options: CreateAppOptions = {}) {
 
       res.status(500).json({
         code: "INTERNAL_ERROR",
-        error: "Unexpected error while parsing workload. Please use the manual form.",
+        error:
+          "Unexpected error while parsing workload. Please use the manual form.",
         fallbackToManual: true,
       });
     }
@@ -91,10 +105,14 @@ const isMainModule =
 
 if (isMainModule) {
   const port = Number(process.env.PORT || 3001);
+
   const app = createApp();
+
   void defaultPricingService.getPricing();
   defaultPricingService.startPeriodicRefresh();
+
   app.listen(port, () => {
     console.log(`Backend listening on http://localhost:${port}`);
   });
 }
+

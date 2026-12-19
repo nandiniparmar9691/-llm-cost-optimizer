@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
+import { createApp } from "../../index.ts";
 import { parseAndValidateIntakeJson } from "../intakeSchema.ts";
 import { IntakeServiceError, parseWorkloadDescription } from "../llmClient.ts";
 
@@ -138,6 +140,105 @@ test("4. throws AI_UNAVAILABLE when no backend LLM API key is configured (no fak
       }
     );
   } finally {
+    if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+  }
+});
+
+test("5. handles LLM timeout and invalid JSON responses safely without inventing data", async () => {
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevOpenAi = process.env.OPENAI_API_KEY;
+  const prevFetch = globalThis.fetch;
+
+  process.env.OPENAI_API_KEY = "test-openai-key";
+  delete process.env.GEMINI_API_KEY;
+
+  try {
+    globalThis.fetch = async () => {
+      const err = new Error("Timed out");
+      err.name = "TimeoutError";
+      throw err;
+    };
+
+    await assert.rejects(
+      () => parseWorkloadDescription("We run 40k support chats a month on GPT-4o."),
+      (error: unknown) => {
+        assert.ok(error instanceof IntakeServiceError);
+        assert.equal(error.code, "AI_TIMEOUT");
+        assert.equal(error.statusCode, 504);
+        return true;
+      }
+    );
+
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "not valid json {{" } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+
+    await assert.rejects(
+      () => parseWorkloadDescription("We run 40k support chats a month on GPT-4o."),
+      (error: unknown) => {
+        assert.ok(error instanceof IntakeServiceError);
+        assert.equal(error.code, "AI_INVALID_OUTPUT");
+        assert.equal(error.statusCode, 502);
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGemini !== undefined) {
+      process.env.GEMINI_API_KEY = prevGemini;
+    } else {
+      delete process.env.GEMINI_API_KEY;
+    }
+    if (prevOpenAi !== undefined) {
+      process.env.OPENAI_API_KEY = prevOpenAi;
+    } else {
+      delete process.env.OPENAI_API_KEY;
+    }
+  }
+});
+
+test("6. POST /api/intake/parse validates short input and returns manual fallback when AI unavailable", async () => {
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevOpenAi = process.env.OPENAI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+
+  const app = createApp();
+  const server = app.listen(0);
+  const address = server.address() as AddressInfo;
+
+  try {
+    const shortRes = await fetch(`http://127.0.0.1:${address.port}/api/intake/parse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ description: "short" }),
+    });
+    assert.equal(shortRes.status, 400);
+    const shortBody = (await shortRes.json()) as { code: string; fallbackToManual: boolean };
+    assert.equal(shortBody.code, "INVALID_INPUT");
+    assert.equal(shortBody.fallbackToManual, true);
+
+    const unavailableRes = await fetch(`http://127.0.0.1:${address.port}/api/intake/parse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        description: "We run 40,000 support chat requests monthly on GPT-4o.",
+      }),
+    });
+    assert.equal(unavailableRes.status, 503);
+    const unavailableBody = (await unavailableRes.json()) as {
+      code: string;
+      fallbackToManual: boolean;
+    };
+    assert.equal(unavailableBody.code, "AI_UNAVAILABLE");
+    assert.equal(unavailableBody.fallbackToManual, true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
     if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
   }
