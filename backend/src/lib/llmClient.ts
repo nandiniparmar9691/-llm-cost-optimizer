@@ -35,6 +35,10 @@ export class IntakeServiceError extends Error {
 }
 
 const REQUEST_TIMEOUT_MS = 12_000;
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEPRECATED_GEMINI_MODELS: Readonly<Record<string, string>> = {
+  "gemini-2.5-flash": "gemini-3.5-flash-lite",
+};
 
 interface GeminiCallResult {
   rawText: string;
@@ -42,16 +46,60 @@ interface GeminiCallResult {
   usage: GeminiTokenUsage | null;
 }
 
-async function callGeminiApi(
+export function normalizeGeminiModel(rawModel?: string): string {
+  const cleaned = rawModel
+    ?.trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/^models\//i, "")
+    .trim();
+  return cleaned || DEFAULT_GEMINI_MODEL;
+}
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(/([?&]key=)[^&\s]+/gi, "$1[redacted]")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/sk-[0-9A-Za-z_-]{16,}/g, "[redacted]");
+}
+
+async function readSafeProviderError(response: Response): Promise<string> {
+  try {
+    const raw = await response.text();
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: { status?: unknown; message?: unknown };
+      };
+      const status =
+        typeof parsed.error?.status === "string" ? parsed.error.status : "";
+      const message =
+        typeof parsed.error?.message === "string" ? parsed.error.message : "";
+      const combined = [status, message].filter(Boolean).join(": ");
+      if (combined) {
+        return redactSecrets(combined).slice(0, 300);
+      }
+    } catch {
+      // Fall back to sanitized raw snippet if provider error body is non-JSON
+    }
+    return redactSecrets(raw).slice(0, 200);
+  } catch {
+    return "";
+  }
+}
+
+async function sendGeminiGenerateRequest(
   description: string,
   apiKey: string,
   model: string
-): Promise<GeminiCallResult> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+): Promise<Response> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  const response = await fetch(endpoint, {
+  return fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       systemInstruction: {
@@ -70,8 +118,42 @@ async function callGeminiApi(
       },
     }),
   });
+}
+
+async function callGeminiApi(
+  description: string,
+  apiKey: string,
+  rawModel: string
+): Promise<GeminiCallResult> {
+  let activeModel = normalizeGeminiModel(rawModel);
+  let response = await sendGeminiGenerateRequest(description, apiKey, activeModel);
 
   if (!response.ok) {
+    const firstDetail = await readSafeProviderError(response);
+    const replacementModel = DEPRECATED_GEMINI_MODELS[activeModel];
+    if (response.status === 404 && replacementModel) {
+      console.warn(
+        `[LlmClient] Gemini model '${activeModel}' returned HTTP 404 (${firstDetail || "NOT_FOUND"}). Retrying with '${replacementModel}'. Update GEMINI_MODEL=${replacementModel} in backend/.env.`
+      );
+      activeModel = replacementModel;
+      response = await sendGeminiGenerateRequest(description, apiKey, activeModel);
+    } else {
+      console.error(
+        `[LlmClient] Gemini API request failed (model=${activeModel}, HTTP ${response.status}${firstDetail ? `, ${firstDetail}` : ""}).`
+      );
+      throw new IntakeServiceError(
+        `Upstream LLM provider returned HTTP ${response.status}.`,
+        502,
+        "AI_REQUEST_FAILED"
+      );
+    }
+  }
+
+  if (!response.ok) {
+    const retryDetail = await readSafeProviderError(response);
+    console.error(
+      `[LlmClient] Gemini API request failed (model=${activeModel}, HTTP ${response.status}${retryDetail ? `, ${retryDetail}` : ""}).`
+    );
     throw new IntakeServiceError(
       `Upstream LLM provider returned HTTP ${response.status}.`,
       502,
@@ -109,7 +191,7 @@ async function callGeminiApi(
     throw Object.assign(err, { usage });
   }
 
-  return { rawText, modelUsed: model, usage };
+  return { rawText, modelUsed: activeModel, usage };
 }
 
 async function callOpenAiApi(
@@ -136,6 +218,10 @@ async function callOpenAiApi(
   });
 
   if (!response.ok) {
+    const detail = await readSafeProviderError(response);
+    console.error(
+      `[LlmClient] OpenAI API request failed (model=${model}, HTTP ${response.status}${detail ? `, ${detail}` : ""}).`
+    );
     throw new IntakeServiceError(
       `Upstream LLM provider returned HTTP ${response.status}.`,
       502,
@@ -180,7 +266,7 @@ export async function parseWorkloadDescription(
   let llmOutput: { rawText: string; modelUsed: string };
   try {
     if (geminiKey) {
-      const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      const geminiModel = normalizeGeminiModel(process.env.GEMINI_MODEL);
       const budgetService = options.budgetService ?? defaultBudgetService;
       const userPrompt = buildIntakeUserPrompt(description);
       const totalChars = INTAKE_SYSTEM_PROMPT.length + userPrompt.length;

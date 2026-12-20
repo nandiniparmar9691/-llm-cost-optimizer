@@ -1,3 +1,4 @@
+import "../config/env.ts";
 import type { EmailSendResult, LeadSubmissionInput } from "../types/lead.ts";
 
 export type EmailFetchLike = (
@@ -34,30 +35,27 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function resolveReportLink(
-  reportUrl: string | null,
-  frontendOrigin: string
-): string | null {
-  if (reportUrl) {
-    return reportUrl;
+function resolveReportLink(reportUrl: string | null): string | null {
+  if (!reportUrl) {
+    return null;
   }
   try {
-    const parsed = new URL(frontendOrigin);
+    const parsed = new URL(reportUrl);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return `${parsed.origin}/results`;
+      return parsed.toString();
     }
   } catch {
-    // Ignore invalid FRONTEND_ORIGIN
+    // Ignore invalid report URLs
   }
   return null;
 }
 
 export function buildLeadEmailContent(
   lead: LeadSubmissionInput,
-  frontendOrigin: string
+  _frontendOrigin: string
 ): { subject: string; html: string; text: string } {
   const annualSavings = lead.monthlySavings * 12;
-  const reportLink = resolveReportLink(lead.reportUrl, frontendOrigin);
+  const reportLink = resolveReportLink(lead.reportUrl);
   const greeting = lead.companyName
     ? `Hi ${lead.companyName} team,`
     : "Hi there,";
@@ -198,8 +196,26 @@ export class EmailService {
       });
 
       if (!response.ok) {
+        let providerDetail = "";
+        try {
+          const errJson = (await response.json()) as {
+            name?: unknown;
+            message?: unknown;
+          };
+          const errName =
+            typeof errJson.name === "string" ? errJson.name : "";
+          const errMsg =
+            typeof errJson.message === "string"
+              ? errJson.message
+                  .replace(/[^\s@]+@[^\s@]+\.[^\s@]{2,}/g, "[redacted]")
+                  .slice(0, 160)
+              : "";
+          providerDetail = [errName, errMsg].filter(Boolean).join(": ");
+        } catch {
+          // Non-JSON error body; keep HTTP status log only
+        }
         console.warn(
-          `[EmailService] Resend API rejected email send with HTTP ${response.status}.`
+          `[EmailService] Resend API rejected email send with HTTP ${response.status}${providerDetail ? ` (${providerDetail})` : ""}.`
         );
         return {
           sent: false,
