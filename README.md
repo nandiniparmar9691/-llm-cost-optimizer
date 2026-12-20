@@ -117,12 +117,12 @@ Never put secret API keys in frontend code or upload `.env` files to GitHub.
 
 Run `backend/supabase/schema.sql` in your Supabase SQL Editor (or run `backend/supabase/migrations/20261220_fix_reports_and_budget.sql` if `leads` and `llm_daily_usage` already exist) to create `public.leads`, `public.llm_daily_usage`, and `public.reports` with RLS enabled, qualified `reserve_gemini_budget` / `finalize_gemini_usage` functions, and PostgREST schema reload.
 
-## Deployment (Railway Ready)
+## Deployment (Vercel + Render / Railway Ready)
 
-- **Unified or Split Railway Setup:** You can either serve the built frontend (`frontend/dist`) directly from the Express backend (`backend/src/index.ts` handles `/`, `/calculator`, `/results`, and injects Open Graph `<meta>` tags on `/reports/:slug`) or host frontend and backend as separate Railway services.
-- **Backend Service (Railway / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, and all API/database keys in Railway Variables.
-- **Frontend Service (if separated on Railway):** Root directory `frontend/`, build command `npm install && npm run build`, set `VITE_API_BASE_URL` to your backend Railway URL (see `frontend/.env.example`), and configure SPA fallback to `index.html`.
-- **Social Crawler Note:** For Open Graph / Twitter crawlers (which do not execute client JS) to read dynamic per-report `<meta>` tags on `/reports/:slug`, point public report URLs or crawler traffic at the Express backend origin (`BACKEND_PUBLIC_URL`) or serve the frontend directly through Express.
+- **Frontend (Vercel):** Root directory `frontend/`, framework `Vite`, build command `npm run build`, output directory `dist`. [frontend/vercel.json](frontend/vercel.json) rewrites SPA routes (`/calculator`, `/results`, `/reports/:slug`) to `/index.html`. Set `VITE_API_BASE_URL` to your deployed backend URL (e.g. Railway or Render, see `frontend/.env.example`) and redeploy so Vite bundles it.
+- **Backend (Render or Railway / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN` (your Vercel URL, no trailing `/`), `BACKEND_PUBLIC_URL` (your backend URL), and all API/database keys in environment Variables.
+- **Single-Service Express Option (Render / Railway):** You can also serve built `frontend/dist` directly through `backend/src/index.ts` (`/` + `/calculator` + `/results` + `/reports/:slug` OG meta injection).
+- **Social Crawler Note:** Because Vercel serves static SPA files to `/reports/:slug`, dynamic Open Graph / Twitter `<meta>` tags are served on the Express backend (`BACKEND_PUBLIC_URL/reports/:slug` or `BACKEND_PUBLIC_URL/api/reports/:slug/og.png`).
 
 ## Engineering Decisions
 
