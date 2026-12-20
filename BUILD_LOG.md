@@ -108,29 +108,91 @@
 
 ### What I completed today:
 
-- Built the backend Express API (`backend/src/index.ts`) with `/api/health` and `/api/intake/parse` endpoints so AI API keys stay only on the backend.
-- Created structured JSON schema validation (`backend/src/lib/intakeSchema.ts`) and saved the full AI prompt and schema in `PROMPTS.md`.
-- Made sure the AI parser flags inferred values, reports missing fields without inventing numbers, and handles timeouts, invalid JSON, and unavailable AI cleanly.
-- Added 4 automated backend tests (`backend/src/lib/__tests__/intakeSchema.test.ts`) to test schema validation and manual fallback.
-- Built the Plain-English Intake section (`PlainEnglishIntakeCard.tsx`) on the `/calculator` page so users can describe their workloads, review/edit extracted fields, or continue manually if AI is unavailable.
-- Built the Results Dashboard (`/results`, `Results.tsx`, and `SavingsCharts.tsx`) using the Day 3 cost engine:
-  - 5 summary cards (current spend, optimized spend, monthly savings, annual savings, savings percentage).
-  - 3 visual charts (Current vs Optimized cost, Savings by optimization method with Meterline shown separately, and Workload cost comparison).
-  - Per-workload breakdowns and Top 3 suitable model comparisons.
-  - Special business rules: Meterline highlight when savings exceed `$1,000/month`, and honest efficiency notice + "Tell me when prices drop for my stack" form when savings are below `$50/month`.
+- Created backend APIs using Express and TypeScript for health checks and AI workload parsing.
+- Connected Gemini AI securely through the backend.
+- Added JSON schema validation to check AI responses.
+- Made sure AI does not guess missing values and users can edit extracted information.
+- Added error handling for invalid responses, timeouts, and unavailable AI.
+- Created the Plain-English Intake section on the Calculator page.
+- Built the Results Dashboard with summary cards, charts, workload details, and model recommendations.
+- Added special rules for Meterline offers and price-drop alerts.
+- Added automated tests for AI response validation and manual fallback.
 
 ### What I learned:
 
-- How to keep AI strictly for turning plain English into structured fields while keeping all price math deterministic in code.
-- How to test backend JSON validation and fallback errors using Node's test runner.
-- How to build clean visual charts and multi-page flows (`/`, `/calculator`, `/results`) without adding heavy extra libraries.
+- How to connect frontend and backend APIs.
+- How to use Gemini AI for extracting workload information.
+- How to validate JSON responses.
+- How to build dashboards and charts using React.
 
 ### Problems I faced:
 
-- `backend/tsconfig.json` initially gave errors on `.ts` import paths used by Node `--experimental-strip-types`, and ESLint flagged a `useMemo` pattern in `Results.tsx` and an unused variable in `intakeApi.ts`. Fixing those made all checks pass cleanly.
+- Fixed TypeScript configuration issues related to `.ts` imports.
+- Fixed ESLint errors and unused variables.
+- After fixing these issues, all checks passed successfully.
 
-### Tomorrow (Day 5):
+---
 
-- Connect Supabase PostgreSQL for lead capture and saving reports.
-- Add transactional email delivery, IP rate limiting, and the $5/day LLM spending cap.
-- Create unique public shareable report URLs (without exposing email or company name) with Open Graph and Twitter/X preview metadata, and deploy the project.
+## Day 5 — 2026-12-19
+
+**Hours worked:** 3 hours
+
+### What I completed today:
+
+- Connected Supabase PostgreSQL with the backend.
+- Created database tables for leads and AI usage tracking.
+- Added Row Level Security (RLS) to protect private data.
+- Created APIs to save user leads and their email information.
+- Integrated Resend for sending confirmation emails.
+- Added rate limiting to protect AI and lead APIs from too many requests.
+- Implemented a $5 daily spending limit for Gemini API requests.
+- Added tracking for API requests and token usage.
+- Connected the Lead Capture form with the backend.
+- Added error handling so leads remain saved even if email delivery fails.
+- Added automated tests for lead capture, email errors, rate limiting, and budget protection.
+
+### What I learned:
+
+- How to connect Supabase with Express.
+- How to save and protect user information.
+- How to send emails using Resend.
+- How to prevent too many API requests.
+- How to control daily AI API spending.
+
+---
+
+## Day 6 — 2026-12-19 to 2026-12-20
+
+**Hours worked:** 3 hours
+
+### What I completed today:
+
+- Created unique public report links for users.
+- Saved report information in Supabase.
+- Created a public report page that does not show private user information.
+- Made sure email, company name, role, and spending details remain private.
+- Added dynamic Open Graph images for sharing reports.
+- Added Twitter/X preview metadata for shared links.
+- Updated confirmation emails to include public report links.
+- Added email configuration status to the backend health API.
+- Fixed Supabase database and budget function errors.
+- Created and updated database migration files.
+- Updated project documentation.
+- Successfully ran all 39 automated tests (21 backend and 18 frontend).
+- Verified TypeScript checks, ESLint, and frontend production build.
+
+### What I learned:
+
+- How to create unique shareable report URLs.
+- How to protect private information in public reports.
+- How Open Graph images and social media previews work.
+- How to fix Supabase database and SQL function errors.
+- How to test frontend and backend together.
+
+### Remaining tasks:
+
+- Verify the final database migration in Supabase.
+- Test report and budget functionality again.
+- Configure a verified email domain in Resend for production email delivery.
+- Deploy the frontend and backend.
+- Complete final manual testing before submission.

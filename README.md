@@ -16,10 +16,13 @@ The project is being built for Meterline.
 
 **Day 4:** Plain-English AI Intake (backend Express API + schema validation + frontend review/fallback UI) and the Results Dashboard (summary cards, 3 visual charts, per-workload breakdowns, Top 3 model comparisons, and high/low-savings rules) are completed.
 
-The following features will be added in the coming days:
+**Day 5:** Supabase PostgreSQL lead capture (`POST /api/leads` + RLS schema), responsive Lead Capture & Price-Drop Alert forms, Resend confirmation emails, IP rate limiting, and a persistent `$5/day` Gemini spending cap are completed.
 
-- Database and email integration
-- Shareable reports
+**Day 6:** Privacy-safe shareable public reports (`/reports/:slug` backed by `public.reports`), dynamic `1200×630` Open Graph PNG images (`/api/reports/:slug/og.png`), crawler-compatible OG/Twitter metadata injection, Resend report-link coordination, SQL migration fix for `reserve_gemini_budget` (`42702`), and final verification checks are completed.
+
+Next step:
+
+- Run `backend/supabase/migrations/20261220_fix_reports_and_budget.sql` in Supabase SQL Editor and verify a custom sender domain in Resend before public deployment.
 
 ## Screenshots
 
@@ -50,7 +53,11 @@ Deployment link will be added after deployment.
 - TypeScript
 
 **Database:**
-- Supabase PostgreSQL (planned)
+- Supabase PostgreSQL (`leads`, `llm_daily_usage`, and `reports` tables with Row Level Security)
+
+**Email & Abuse Protection:**
+- Resend transactional email API (`POST /api/leads`)
+- IP-based rate limiting and persistent `$5/day` Gemini spending cap
 
 ## How to Run the Project
 
@@ -95,20 +102,27 @@ npm run build
 
 ## Environment Variables
 
-Backend environment variables will be stored in `backend/.env`.
+Backend environment variables are stored in `backend/.env` (never committed to Git). See `backend/.env.example` for all placeholders:
 
-These may include:
-
-- LLM API keys
-- Supabase database credentials
-- Email service API key
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_DAILY_BUDGET_USD` (default `5`)
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
+- `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, `TRUST_PROXY`
+- `LEADS_RATE_LIMIT_MAX` (`10` / 15 min), `INTAKE_RATE_LIMIT_MAX` (`20` / 15 min)
+- `OPENROUTER_MODELS_URL`, `PRICING_CACHE_TTL_MS`
 
 Never put secret API keys in frontend code or upload `.env` files to GitHub.
 
-## Deployment
+### Database Setup (Supabase)
 
-Deployment details and the live website link will be added after deployment.
+Run `backend/supabase/schema.sql` in your Supabase SQL Editor (or run `backend/supabase/migrations/20261220_fix_reports_and_budget.sql` if `leads` and `llm_daily_usage` already exist) to create `public.leads`, `public.llm_daily_usage`, and `public.reports` with RLS enabled, qualified `reserve_gemini_budget` / `finalize_gemini_usage` functions, and PostgREST schema reload.
+
+## Deployment (Render + Vercel Ready)
+
+- **Backend (Render / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, and all provider keys in Render env settings.
+- **Frontend (Vercel):** Root directory `frontend/`, build command `npm run build`, output directory `dist`. [frontend/vercel.json](frontend/vercel.json) rewrites SPA routes (`/calculator`, `/results`, `/reports/:slug`) to `/index.html`. Set `VITE_API_BASE_URL` to your deployed backend URL (see `frontend/.env.example`).
+- **Social Crawler Note:** For Open Graph / Twitter crawlers (which do not execute client JS) to read dynamic per-report `<meta>` tags on `/reports/:slug`, either serve `frontend/dist` directly from the Express backend (`backend/src/index.ts` handles `/`, `/calculator`, `/results`, and injects meta tags on `/reports/:slug`) or point shared `/reports/:slug` URLs at the Express origin.
 
 ## Engineering Decisions
 
-The main decisions and trade-offs will be documented here after the core features are completed.
+Key architectural decisions, trade-offs, and audit status are documented in [ARCHITECTURE.md](ARCHITECTURE.md), [RETRO.md](RETRO.md), and [FINAL_AUDIT.md](FINAL_AUDIT.md).

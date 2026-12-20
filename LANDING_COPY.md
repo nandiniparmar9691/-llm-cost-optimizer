@@ -35,18 +35,18 @@ No real customer reviews or testimonials have been added.
 
 The goal is to compare your current AI model usage with other available models and identify possible ways to reduce API costs.
 
-### 2. Which AI providers will be supported?
+### 2. Which AI providers are supported?
 
-The planned providers are OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek and hosted open-weight models.
+The application supports six providers with three quality tiers each (18 models total): OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and hosted open-weight models (Groq / Together).
 
 ### 3. Do I need to create an account?
 
-No. The application is being built without a login or account requirement.
+No. The calculator, AI intake, results dashboard, lead saving, and public shareable report links all work without login or account creation.
 
 ### 4. What happens to my data?
 
-Workload information is saved in your browser using LocalStorage so your entries stay safe on refresh. Email and company details will only be requested after you view your results, if you choose to save or share your report. Backend storage and email features are planned for a later development stage.
+Workload inputs are saved in your browser using LocalStorage so your entries survive refreshes. Public shareable report URLs store only workload/cost summaries in Supabase (`public.reports`) and never expose emails or company names. Email, company name, role, and spend band are optional/opt-in on the Results page and stored privately in Supabase (`public.leads`) with Row Level Security enabled.
 
 ### 5. Can I use the tool without AI?
 
-Yes. The application will have a manual form to enter workload details. The AI feature will be optional, so you can still use the calculator if the AI service is unavailable.
+Yes. All cost calculations and recommendations run 100% deterministically in code without AI, and the manual calculator form remains available whenever AI intake is unavailable or daily AI budget limits are reached.
