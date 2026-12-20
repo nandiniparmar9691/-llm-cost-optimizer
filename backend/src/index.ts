@@ -1,6 +1,13 @@
 import "./config/env.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express, { type Request, type RequestHandler, type Response } from "express";
+import {
+  buildReportMetaTags,
+  buildReportUrls,
+  injectMetaIntoSpaHtml,
+} from "./controllers/reportController.ts";
 import {
   IntakeServiceError,
   parseWorkloadDescription,
@@ -11,6 +18,7 @@ import {
 } from "./middleware/rateLimit.ts";
 import { createLeadRouter } from "./routes/leadRoutes.ts";
 import { createPricingRouter } from "./routes/pricingRoutes.ts";
+import { createReportRouter } from "./routes/reportRoutes.ts";
 import { LeadService, leadService as defaultLeadService } from "./services/leadService.ts";
 import {
   LlmBudgetService,
@@ -20,8 +28,18 @@ import {
   PricingService,
   pricingService as defaultPricingService,
 } from "./services/pricingService.ts";
+import {
+  ReportService,
+  reportService as defaultReportService,
+} from "./services/reportService.ts";
 
 const MAX_DESCRIPTION_LENGTH = 2000;
+const FRONTEND_DIST_DIR = fileURLToPath(
+  new URL("../../frontend/dist", import.meta.url)
+);
+const FRONTEND_INDEX_HTML = fileURLToPath(
+  new URL("../../frontend/dist/index.html", import.meta.url)
+);
 
 function parseTrustProxySetting(
   rawValue: string | undefined
@@ -44,8 +62,10 @@ export interface CreateAppOptions {
   pricingService?: PricingService;
   leadService?: LeadService;
   budgetService?: LlmBudgetService;
+  reportService?: ReportService;
   intakeRateLimiter?: RequestHandler;
   leadsRateLimiter?: RequestHandler;
+  reportCreateRateLimiter?: RequestHandler;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -59,6 +79,7 @@ export function createApp(options: CreateAppOptions = {}) {
     options.pricingService ?? defaultPricingService;
   const activeLeadService = options.leadService ?? defaultLeadService;
   const activeBudgetService = options.budgetService ?? defaultBudgetService;
+  const activeReportService = options.reportService ?? defaultReportService;
   const intakeRateLimiter =
     options.intakeRateLimiter ?? createConfiguredIntakeRateLimiter();
   const leadsRateLimiter =
@@ -73,10 +94,15 @@ export function createApp(options: CreateAppOptions = {}) {
       process.env.GEMINI_API_KEY?.trim() ||
       process.env.OPENAI_API_KEY?.trim()
     );
+    const emailConfigured = Boolean(
+      process.env.RESEND_API_KEY?.trim() &&
+      process.env.RESEND_FROM_EMAIL?.trim()
+    );
 
     res.json({
       ok: true,
       aiConfigured,
+      emailConfigured,
     });
   });
 
@@ -89,6 +115,17 @@ export function createApp(options: CreateAppOptions = {}) {
     createLeadRouter({
       leadService: activeLeadService,
       rateLimiter: leadsRateLimiter,
+    })
+  );
+
+  // Shareable public reports API & dynamic OG PNG
+  app.use(
+    "/api/reports",
+    createReportRouter({
+      reportService: activeReportService,
+      ...(options.reportCreateRateLimiter
+        ? { createRateLimiter: options.reportCreateRateLimiter }
+        : {}),
     })
   );
 
@@ -145,6 +182,71 @@ export function createApp(options: CreateAppOptions = {}) {
       }
     }
   );
+
+  // Crawler-compatible HTML metadata endpoint for shared public reports (/reports/:slug)
+  app.get("/reports/:slug", async (req: Request, res: Response) => {
+    const slug = String(req.params.slug ?? "");
+    try {
+      const report = await activeReportService.getPublicReportBySlug(slug);
+      if (!report) {
+        res.status(404).type("html").send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Report Not Found — Meterline LLM Cost Optimizer</title>
+  </head>
+  <body>
+    <main style="font-family:sans-serif;max-width:560px;margin:48px auto;padding:24px;">
+      <h1>Shared Report Not Found</h1>
+      <p>This optimization report link does not exist or is invalid.</p>
+      <a href="${allowedOrigin}/calculator">Run a new LLM cost audit</a>
+    </main>
+  </body>
+</html>`);
+        return;
+      }
+
+      const urls = buildReportUrls(req, report.slug);
+      const metaTagsHtml = buildReportMetaTags(report, urls);
+
+      if (existsSync(FRONTEND_INDEX_HTML)) {
+        const templateHtml = readFileSync(FRONTEND_INDEX_HTML, "utf8");
+        res.type("html").send(injectMetaIntoSpaHtml(templateHtml, metaTagsHtml));
+        return;
+      }
+
+      const safeRedirectUrl = JSON.stringify(urls.reportUrl);
+      res.type("html").send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    ${metaTagsHtml}
+  </head>
+  <body style="font-family:sans-serif;max-width:600px;margin:48px auto;padding:24px;">
+    <h1>Meterline LLM Cost Optimization Report</h1>
+    <p>Estimated monthly savings: $${report.totalMonthlySavings.toFixed(2)}/mo (${report.savingsPercentage.toFixed(1)}% reduction).</p>
+    <p><a href="${urls.reportUrl}">Open interactive report</a></p>
+    <script>
+      if (!/bot|crawler|spider|facebookexternalhit|twitterbot|linkedinbot|slackbot|discordbot|whatsapp|telegrambot/i.test(navigator.userAgent || "")) {
+        window.location.replace(${safeRedirectUrl});
+      }
+    </script>
+  </body>
+</html>`);
+    } catch {
+      res.status(500).type("text").send("Unable to load shared report.");
+    }
+  });
+
+  if (existsSync(FRONTEND_DIST_DIR)) {
+    app.use(express.static(FRONTEND_DIST_DIR));
+    if (existsSync(FRONTEND_INDEX_HTML)) {
+      app.get(["/", "/calculator", "/results"], (_req: Request, res: Response) => {
+        res.sendFile(FRONTEND_INDEX_HTML);
+      });
+    }
+  }
 
   return app;
 }
