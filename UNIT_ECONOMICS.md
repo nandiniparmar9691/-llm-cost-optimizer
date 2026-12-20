@@ -27,7 +27,7 @@
 
 ## 3. Infrastructure Components (Pre-Deployment Baseline)
 
-- **Frontend Static Hosting (Vercel):** Free / Hobby tier for Vite static build (`frontend/dist`), zero SSR compute cost per page view.
-- **Backend API Server (Render / Node):** Single lightweight Express process (`npm start`) caching OpenRouter pricing in memory (1-hour TTL) to minimize outbound network calls.
+- **Hosting (Railway):** Single Node/Express process (`npm start`) serving static assets (`frontend/dist`) and backend APIs, caching OpenRouter pricing in memory (1-hour TTL) to minimize outbound network calls.
+- **Backend API Server:** Lightweight Express service with low memory footprint.
 - **Database (Supabase PostgreSQL):** Stores compact rows in `leads`, `llm_daily_usage`, and JSONB snapshots in `reports` with RLS enabled.
 - **Email (Resend):** Transactional email triggered only once per unique non-duplicate email lead (`23505` duplicates do not trigger repeat emails).

@@ -117,11 +117,12 @@ Never put secret API keys in frontend code or upload `.env` files to GitHub.
 
 Run `backend/supabase/schema.sql` in your Supabase SQL Editor (or run `backend/supabase/migrations/20261220_fix_reports_and_budget.sql` if `leads` and `llm_daily_usage` already exist) to create `public.leads`, `public.llm_daily_usage`, and `public.reports` with RLS enabled, qualified `reserve_gemini_budget` / `finalize_gemini_usage` functions, and PostgREST schema reload.
 
-## Deployment (Render + Vercel Ready)
+## Deployment (Railway Ready)
 
-- **Backend (Render / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, and all provider keys in Render env settings.
-- **Frontend (Vercel):** Root directory `frontend/`, build command `npm run build`, output directory `dist`. [frontend/vercel.json](frontend/vercel.json) rewrites SPA routes (`/calculator`, `/results`, `/reports/:slug`) to `/index.html`. Set `VITE_API_BASE_URL` to your deployed backend URL (see `frontend/.env.example`).
-- **Social Crawler Note:** For Open Graph / Twitter crawlers (which do not execute client JS) to read dynamic per-report `<meta>` tags on `/reports/:slug`, either serve `frontend/dist` directly from the Express backend (`backend/src/index.ts` handles `/`, `/calculator`, `/results`, and injects meta tags on `/reports/:slug`) or point shared `/reports/:slug` URLs at the Express origin.
+- **Unified or Split Railway Setup:** You can either serve the built frontend (`frontend/dist`) directly from the Express backend (`backend/src/index.ts` handles `/`, `/calculator`, `/results`, and injects Open Graph `<meta>` tags on `/reports/:slug`) or host frontend and backend as separate Railway services.
+- **Backend Service (Railway / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, and all API/database keys in Railway Variables.
+- **Frontend Service (if separated on Railway):** Root directory `frontend/`, build command `npm install && npm run build`, set `VITE_API_BASE_URL` to your backend Railway URL (see `frontend/.env.example`), and configure SPA fallback to `index.html`.
+- **Social Crawler Note:** For Open Graph / Twitter crawlers (which do not execute client JS) to read dynamic per-report `<meta>` tags on `/reports/:slug`, point public report URLs or crawler traffic at the Express backend origin (`BACKEND_PUBLIC_URL`) or serve the frontend directly through Express.
 
 ## Engineering Decisions
 

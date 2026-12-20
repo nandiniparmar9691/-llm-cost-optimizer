@@ -30,7 +30,7 @@
 
 ## 3. Features Not Implemented / Left Unconfigured (`NOT VERIFIED`)
 
-- **Live Public Hosting Deployment (`NOT VERIFIED`):** Application has not yet been deployed to Vercel and Render (per instruction not to push or deploy), so live public HTTPS URLs and live social platform crawler previews (X/Twitter Card Validator, LinkedIn Post Inspector, Slack unfurl) remain unverified externally.
+- **Live Public Hosting Verification (`NOT VERIFIED` externally):** User deployed to Railway; live external social platform crawler previews (X/Twitter Card Validator, LinkedIn Post Inspector, Slack unfurl) and full hosted walkthrough should be verified on the live Railway URL.
 - **Screenshots / Demo Video (`README.md`):** Placeholder notes remain in `README.md` for screenshots and demo video after live deployment.
 
 ---
@@ -40,10 +40,10 @@
 1. **Empty Required Documentation Files (`GTM.md`, `METRICS.md`, `UNIT_ECONOMICS.md`):** Found all three files at `0` bytes; authored accurate, non-fabricated documentation matching the implemented funnel, Supabase telemetry signals, and conservative Gemini cap math.
 2. **Stale Future-Tense Copy (`LANDING_COPY.md`):** Updated FAQ wording to reflect completed Days 1–6 features while retaining honest sample-data disclaimers.
 3. **Incomplete CI Workflow (`.github/workflows/ci.yml`):** Expanded CI beyond frontend build-only checks to run `frontend` (`npm test`, `npm run lint`, `npx tsc -b`, `npm run build`) and `backend` (`npm run typecheck`, `npm test`).
-4. **Missing Production SPA Fallback & Hosting Config (`backend/src/index.ts`, `frontend/vercel.json`, `frontend/.env.example`):**
+4. **Missing Production SPA Fallback & Hosting Config (`backend/src/index.ts`, `frontend/.env.example`):**
    - Added SPA HTML fallback routes in `backend/src/index.ts` for `/`, `/calculator`, and `/results` when `frontend/dist/index.html` exists.
-   - Added `frontend/vercel.json` rewrite rules for client routes (`/calculator`, `/results`, `/reports/:slug`) and created placeholder `frontend/.env.example`.
-   - Removed duplicate Resend comment block at the bottom of `backend/.env.example`.
+   - Added placeholder `frontend/.env.example` (`VITE_API_BASE_URL`) for Railway deployments and removed duplicate Resend comment lines at the bottom of `backend/.env.example`.
+   - Removed unused `frontend/vercel.json` after switching hosting references to Railway.
 
 *(Note: Minor harmless repo hygiene items left intentionally untouched so nothing working is risked: unused `@supabase/ssr` dependency in root `package.json`, and unused Vite starter SVG/PNG assets in `frontend/public/icons.svg` and `frontend/src/assets/` which are excluded from Vite production bundles.)*
 
@@ -84,8 +84,8 @@
 
 ## 8. Deployment Readiness (`PARTIAL` — Code Ready, Not Yet Deployed)
 
-- Frontend production build (`frontend/dist/`), `frontend/vercel.json`, `frontend/.env.example`, backend production command (`npm start`), CORS (`FRONTEND_ORIGIN`), `TRUST_PROXY`, and `.gitignore` protections are verified locally.
-- Ready for deployment to Render + Vercel once you configure production environment variables and verify your custom sender domain in Resend.
+- Frontend production build (`frontend/dist/`), `frontend/.env.example`, backend production command (`npm start`), CORS (`FRONTEND_ORIGIN`), `TRUST_PROXY`, and `.gitignore` protections are verified locally.
+- Ready for Railway hosting with `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, and a verified custom Resend sender domain.
 
 ---
 
@@ -94,5 +94,5 @@
 1. **Conduct 3 genuine user interviews** and record real quotes/insights in `CUSTOMER_CONVERSATIONS.md`.
 2. **Test live Resend confirmation email delivery** by submitting your own Resend account email on `/results` (or verify a custom domain in Resend and update `RESEND_FROM_EMAIL` in `backend/.env` for arbitrary recipients).
 3. **Run manual responsive browser & incognito check** across `/` → `/calculator` → `/results` → `/reports/:slug`.
-4. **Deploy backend (Render) and frontend (Vercel)** with production environment variables (`FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, `TRUST_PROXY=1`, `VITE_API_BASE_URL`), add screenshots / demo video / live URL to `README.md`, and verify the live `/reports/:slug` URL in a social preview debugger.
+4. **Verify your live Railway deployment** (`FRONTEND_ORIGIN`, `BACKEND_PUBLIC_URL`, `TRUST_PROXY=1`, optional `VITE_API_BASE_URL`), test a live `/reports/:slug` URL in a social preview debugger, and add screenshots, demo video, and the live URL to `README.md`.
 5. **Commit & push cleanly** (explicitly left uncommitted in this audit as requested).
