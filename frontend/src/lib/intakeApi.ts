@@ -1,11 +1,8 @@
+import { API_BASE_URL } from "./apiConfig.ts";
 import type {
   IntakeErrorResponse,
   IntakeParseResponse,
 } from "@/types/intake";
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL as string | undefined
-)?.replace(/\/$/, "") ?? "";
 
 export class IntakeApiError extends Error {
   readonly code: string;

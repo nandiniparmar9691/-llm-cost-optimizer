@@ -16,9 +16,18 @@ function resolveFrontendOrigin(): string {
   return "http://localhost:5173";
 }
 
+function isPlaceholderOrigin(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("your-backend.onrender.com") ||
+    lower.includes("your-vercel-app") ||
+    lower.includes("<")
+  );
+}
+
 function resolveBackendPublicOrigin(req: Request): string {
   const configured = process.env.BACKEND_PUBLIC_URL?.trim();
-  if (configured) {
+  if (configured && !isPlaceholderOrigin(configured)) {
     return configured.replace(/\/+$/, "");
   }
   const host = req.get("host");

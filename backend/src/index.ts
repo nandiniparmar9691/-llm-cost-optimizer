@@ -74,8 +74,9 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.set("trust proxy", parseTrustProxySetting(process.env.TRUST_PROXY));
 
-  const allowedOrigin =
-    process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:5173";
+  const allowedOrigin = (
+    process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:5173"
+  ).replace(/\/+$/, "");
   const activePricingService =
     options.pricingService ?? defaultPricingService;
   const activeLeadService = options.leadService ?? defaultLeadService;
@@ -265,7 +266,7 @@ if (isMainModule) {
   void defaultPricingService.getPricing();
   defaultPricingService.startPeriodicRefresh();
 
-  app.listen(port, () => {
-    console.log(`Backend listening on http://localhost:${port}`);
+  app.listen(port, "0.0.0.0", () => {
+    console.log(`Backend listening on http://0.0.0.0:${port}`);
   });
 }

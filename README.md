@@ -119,7 +119,7 @@ Run `backend/supabase/schema.sql` in your Supabase SQL Editor (or run `backend/s
 
 ## Deployment (Vercel + Render Ready)
 
-- **Frontend (Vercel):** Root directory `frontend/`, framework preset `Vite`, build command `npm run build`, output directory `dist`. [frontend/vercel.json](frontend/vercel.json) rewrites SPA routes (`/calculator`, `/results`, `/reports/:slug`) to `/index.html`. Set `VITE_API_BASE_URL` in Vercel to your Render backend URL (`https://<your-service>.onrender.com`, no trailing `/`).
+- **Frontend (Vercel):** Root directory `frontend/`, framework preset `Vite`, build command `npm run build`, output directory `dist`. [frontend/vercel.json](frontend/vercel.json) rewrites SPA routes (`/calculator`, `/results`, `/reports/:slug`) to `/index.html` and proxies social crawler requests on `/reports/:slug` to the Express backend for dynamic Open Graph / Twitter metadata. Set `VITE_API_URL` (or `VITE_API_BASE_URL`) in Vercel to your Render backend URL (`https://<your-service>.onrender.com`, no trailing `/`).
 - **Backend (Render / Node 22+):** Root directory `backend/`, build command `npm install && npm run typecheck`, start command `npm start` (`node --experimental-strip-types src/index.ts`, with `"engines": { "node": ">=22.6.0" }` in `backend/package.json`). Set `NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_ORIGIN` (your Vercel URL, no trailing `/`), `BACKEND_PUBLIC_URL` (your Render URL, no trailing `/`), and all API/database keys in Render Environment Variables.
 - **Social Crawler Note:** Because Vercel serves static SPA files to `/reports/:slug`, dynamic Open Graph / Twitter `<meta>` tags are served on the Express backend (`BACKEND_PUBLIC_URL/reports/:slug` and `BACKEND_PUBLIC_URL/api/reports/:slug/og.png`).
 

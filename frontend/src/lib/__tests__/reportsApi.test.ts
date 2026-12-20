@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { resolveApiBaseUrl } from "../apiConfig.ts";
 import { analyzeWorkloads } from "../costEngine.ts";
 import {
   ReportApiError,
@@ -119,4 +120,23 @@ test("2. fetchPublicReport loads valid shared reports and handles 404 cleanly", 
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test("3. resolveApiBaseUrl supports both VITE_API_BASE_URL and VITE_API_URL cleanly", () => {
+  assert.equal(resolveApiBaseUrl({}), "");
+  assert.equal(
+    resolveApiBaseUrl({ VITE_API_URL: " https://llm-cost-optimizer-c25r.onrender.com/ " }),
+    "https://llm-cost-optimizer-c25r.onrender.com"
+  );
+  assert.equal(
+    resolveApiBaseUrl({ VITE_API_BASE_URL: "https://api.example.com///" }),
+    "https://api.example.com"
+  );
+  assert.equal(
+    resolveApiBaseUrl({
+      VITE_API_BASE_URL: "https://primary.example.com/",
+      VITE_API_URL: "https://secondary.example.com/",
+    }),
+    "https://primary.example.com"
+  );
 });

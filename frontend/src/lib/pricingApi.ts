@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "./apiConfig.ts";
 import {
   FALLBACK_PROVIDERS,
   TIER_LABELS,
@@ -15,11 +16,6 @@ import type {
   ProviderModelOption,
 } from "../types/pricing.ts";
 import type { ProviderConfig } from "../types/workload.ts";
-
-const API_BASE_URL =
-  (
-    import.meta as { env?: { VITE_API_BASE_URL?: string } }
-  ).env?.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
 export const PRICING_SNAPSHOT_STORAGE_KEY =
   "llm-cost-optimizer:pricing-snapshot:v1";

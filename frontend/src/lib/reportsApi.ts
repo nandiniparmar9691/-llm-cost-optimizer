@@ -1,13 +1,9 @@
+import { API_BASE_URL } from "./apiConfig.ts";
 import type { CostAnalysisResult } from "../types/cost.ts";
 import type {
   CreatePublicReportResponse,
   GetPublicReportResponse,
 } from "../types/report.ts";
-
-const API_BASE_URL =
-  (
-    import.meta as { env?: { VITE_API_BASE_URL?: string } }
-  ).env?.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
 export class ReportApiError extends Error {
   readonly code: string;

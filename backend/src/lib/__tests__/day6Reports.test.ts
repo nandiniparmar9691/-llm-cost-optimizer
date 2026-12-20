@@ -436,3 +436,51 @@ test("4. returns dev-safe details on ReportStorageError only outside production 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("5. strips trailing slash on FRONTEND_ORIGIN CORS and ignores placeholder BACKEND_PUBLIC_URL", async () => {
+  const prevOrigin = process.env.FRONTEND_ORIGIN;
+  const prevBackendUrl = process.env.BACKEND_PUBLIC_URL;
+  process.env.FRONTEND_ORIGIN = "https://llm-cost-optimizer-mauve.vercel.app/";
+  process.env.BACKEND_PUBLIC_URL = "https://your-backend.onrender.com";
+
+  const repo = new InMemoryReportRepository();
+  const app = createApp({
+    reportService: new ReportService({
+      repository: repo,
+      slugGenerator: () => "cors_test_123",
+    }),
+  });
+  const server = app.listen(0);
+  const address = server.address() as AddressInfo;
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/api/reports`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://llm-cost-optimizer-mauve.vercel.app",
+      },
+      body: JSON.stringify(makeReportPayload()),
+    });
+    assert.equal(res.status, 201);
+    assert.equal(
+      res.headers.get("access-control-allow-origin"),
+      "https://llm-cost-optimizer-mauve.vercel.app"
+    );
+    const body = (await res.json()) as { reportUrl: string; ogImageUrl: string };
+    assert.equal(
+      body.reportUrl,
+      "https://llm-cost-optimizer-mauve.vercel.app/reports/cors_test_123"
+    );
+    assert.equal(
+      body.ogImageUrl,
+      `http://127.0.0.1:${address.port}/api/reports/cors_test_123/og.png`
+    );
+  } finally {
+    if (prevOrigin !== undefined) process.env.FRONTEND_ORIGIN = prevOrigin;
+    else delete process.env.FRONTEND_ORIGIN;
+    if (prevBackendUrl !== undefined) process.env.BACKEND_PUBLIC_URL = prevBackendUrl;
+    else delete process.env.BACKEND_PUBLIC_URL;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
