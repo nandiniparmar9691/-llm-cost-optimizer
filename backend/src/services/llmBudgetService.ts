@@ -1,4 +1,4 @@
-import { supabase } from "../config/supabase.ts";
+import { getSupabaseClient } from "../config/supabase.ts";
 
 const DEFAULT_DAILY_BUDGET_USD = 5.0;
 export const GEMINI_MAX_OUTPUT_TOKENS = 2048;
@@ -101,6 +101,7 @@ export class SupabaseLlmBudgetStore implements LlmBudgetStore {
     estimatedCostUsd: number;
     dailyLimitUsd: number;
   }): Promise<BudgetReserveResult> {
+    const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc("reserve_gemini_budget", {
       p_usage_date: params.usageDate,
       p_estimated_cost: params.estimatedCostUsd,
@@ -141,6 +142,7 @@ export class SupabaseLlmBudgetStore implements LlmBudgetStore {
     inputTokens: number;
     outputTokens: number;
   }): Promise<void> {
+    const supabase = getSupabaseClient();
     const { error } = await supabase.rpc("finalize_gemini_usage", {
       p_usage_date: params.usageDate,
       p_reserved_cost: params.reservedCostUsd,

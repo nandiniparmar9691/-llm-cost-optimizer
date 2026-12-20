@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express, { type Request, type RequestHandler, type Response } from "express";
+import { getSupabaseClient } from "./config/supabase.ts";
 import {
   buildReportMetaTags,
   buildReportUrls,
@@ -256,6 +257,7 @@ const isMainModule =
   import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/"));
 
 if (isMainModule) {
+  getSupabaseClient();
   const port = Number(process.env.PORT || 3001);
 
   const app = createApp();

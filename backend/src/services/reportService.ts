@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { supabase } from "../config/supabase.ts";
+import { getSupabaseClient } from "../config/supabase.ts";
 import type {
   CreatePublicReportInput,
   ModelComparisonOption,
@@ -472,6 +472,7 @@ export class SupabaseReportRepository implements ReportRepository {
     slug: string,
     payload: CreatePublicReportInput
   ): Promise<PublicReportData> {
+    const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .schema("public")
       .from("reports")
@@ -499,6 +500,7 @@ export class SupabaseReportRepository implements ReportRepository {
   }
 
   async findReportBySlug(slug: string): Promise<PublicReportData | null> {
+    const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .schema("public")
       .from("reports")

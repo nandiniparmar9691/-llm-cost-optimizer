@@ -1,4 +1,4 @@
-import { supabase } from "../config/supabase.ts";
+import { getSupabaseClient } from "../config/supabase.ts";
 import { EmailService, emailService as defaultEmailService } from "./emailService.ts";
 import type {
   LeadInsertResult,
@@ -185,6 +185,7 @@ export function validateAndNormalizeLeadInput(
 
 export class SupabaseLeadRepository implements LeadRepository {
   async insertLead(lead: LeadSubmissionInput): Promise<LeadInsertResult> {
+    const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .from("leads")
       .insert({
