@@ -108,8 +108,12 @@ export class SupabaseLlmBudgetStore implements LlmBudgetStore {
     });
 
     if (error) {
+      const hint =
+        error.code === "42702"
+          ? " Run backend/supabase/migrations/20261220_fix_reports_and_budget.sql in Supabase SQL Editor to qualify reserve_gemini_budget columns."
+          : "";
       console.error(
-        `[LlmBudgetStore] reserve_gemini_budget failed (code: ${error.code ?? "unknown"}).`
+        `[LlmBudgetStore] reserve_gemini_budget failed (code: ${error.code ?? "unknown"}${error.message ? `: ${error.message}` : ""}).${hint}`
       );
       throw new BudgetTrackingUnavailableError();
     }
@@ -147,7 +151,7 @@ export class SupabaseLlmBudgetStore implements LlmBudgetStore {
 
     if (error) {
       console.error(
-        `[LlmBudgetStore] finalize_gemini_usage failed (code: ${error.code ?? "unknown"}).`
+        `[LlmBudgetStore] finalize_gemini_usage failed (code: ${error.code ?? "unknown"}${error.message ? `: ${error.message}` : ""}).`
       );
     }
   }

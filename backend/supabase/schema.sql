@@ -71,14 +71,14 @@ begin
     raise exception 'p_estimated_cost must be non-negative';
   end if;
 
-  insert into public.llm_daily_usage (usage_date)
+  insert into public.llm_daily_usage as u (usage_date)
   values (p_usage_date)
   on conflict (usage_date) do nothing;
 
-  select *
+  select u.*
   into v_row
-  from public.llm_daily_usage
-  where usage_date = p_usage_date
+  from public.llm_daily_usage as u
+  where u.usage_date = p_usage_date
   for update;
 
   if (v_row.estimated_cost_usd + v_row.reserved_cost_usd + p_estimated_cost) > p_daily_limit then
@@ -87,13 +87,13 @@ begin
     return;
   end if;
 
-  update public.llm_daily_usage
+  update public.llm_daily_usage as u
   set
-    reserved_cost_usd = reserved_cost_usd + p_estimated_cost,
-    request_count = request_count + 1,
+    reserved_cost_usd = u.reserved_cost_usd + p_estimated_cost,
+    request_count = u.request_count + 1,
     updated_at = now()
-  where usage_date = p_usage_date
-  returning * into v_row;
+  where u.usage_date = p_usage_date
+  returning u.* into v_row;
 
   return query
   select true, v_row.estimated_cost_usd, v_row.reserved_cost_usd, v_row.request_count;
@@ -113,14 +113,14 @@ security definer
 set search_path = public
 as $$
 begin
-  update public.llm_daily_usage
+  update public.llm_daily_usage as u
   set
-    reserved_cost_usd = greatest(0, reserved_cost_usd - greatest(0, p_reserved_cost)),
-    estimated_cost_usd = estimated_cost_usd + greatest(0, p_actual_cost),
-    input_tokens = input_tokens + greatest(0, p_input_tokens),
-    output_tokens = output_tokens + greatest(0, p_output_tokens),
+    reserved_cost_usd = greatest(0, u.reserved_cost_usd - greatest(0, p_reserved_cost)),
+    estimated_cost_usd = u.estimated_cost_usd + greatest(0, p_actual_cost),
+    input_tokens = u.input_tokens + greatest(0, p_input_tokens),
+    output_tokens = u.output_tokens + greatest(0, p_output_tokens),
     updated_at = now()
-  where usage_date = p_usage_date;
+  where u.usage_date = p_usage_date;
 end;
 $$;
 
@@ -129,3 +129,33 @@ revoke all on function public.reserve_gemini_budget(date, numeric, numeric) from
 revoke all on function public.finalize_gemini_usage(date, numeric, numeric, bigint, bigint) from public;
 grant execute on function public.reserve_gemini_budget(date, numeric, numeric) to service_role;
 grant execute on function public.finalize_gemini_usage(date, numeric, numeric, bigint, bigint) to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 4. Public Shareable Reports Table (Privacy-Safe — No Email / Company / Leads)
+-- -----------------------------------------------------------------------------
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  public_slug text not null unique,
+  total_current_monthly_cost numeric(12, 2) not null check (total_current_monthly_cost >= 0),
+  total_optimized_monthly_cost numeric(12, 2) not null check (total_optimized_monthly_cost >= 0),
+  total_monthly_savings numeric(12, 2) not null check (total_monthly_savings >= 0),
+  total_annual_savings numeric(12, 2) not null check (total_annual_savings >= 0),
+  savings_percentage numeric(6, 2) not null check (savings_percentage >= 0 and savings_percentage <= 100),
+  savings_by_lever jsonb not null,
+  workloads_summary jsonb not null,
+  pricing_last_updated text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists reports_public_slug_idx
+  on public.reports (public_slug);
+
+-- Enable Row Level Security (RLS) so all reads go through our sanitized backend API
+alter table public.reports enable row level security;
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.reports to service_role;
+
+-- Refresh PostgREST schema cache so new/updated tables & RPCs appear immediately
+notify pgrst, 'reload schema';
+
