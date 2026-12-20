@@ -39,6 +39,7 @@ interface LeadCaptureCardProps {
   optimizedMonthlySpend: number;
   monthlySavings: number;
   reportUrl?: string;
+  onEnsureReportUrl?: () => Promise<string | undefined>;
 }
 
 export function LeadCaptureCard({
@@ -47,6 +48,7 @@ export function LeadCaptureCard({
   optimizedMonthlySpend,
   monthlySavings,
   reportUrl,
+  onEnsureReportUrl,
 }: LeadCaptureCardProps) {
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -83,6 +85,16 @@ export function LeadCaptureCard({
     setErrorMessage(null);
 
     try {
+      let resolvedReportUrl = reportUrl;
+      if (!resolvedReportUrl && onEnsureReportUrl) {
+        try {
+          resolvedReportUrl = await onEnsureReportUrl();
+        } catch {
+          // Do not invent a fake URL or block lead saving if report saving failed
+          resolvedReportUrl = undefined;
+        }
+      }
+
       const response = await submitLead({
         email: email.trim(),
         companyName: companyName.trim() || undefined,
@@ -91,7 +103,7 @@ export function LeadCaptureCard({
         monthlySavings,
         currentMonthlySpend,
         optimizedMonthlySpend,
-        reportUrl,
+        reportUrl: resolvedReportUrl,
         isPriceWatch,
       });
       setSubmissionResult(response);

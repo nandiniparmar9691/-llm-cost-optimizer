@@ -1,24 +1,46 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calculator } from "@/pages/Calculator";
 import { Home } from "@/pages/Home";
+import { PublicReport } from "@/pages/PublicReport";
 import { Results } from "@/pages/Results";
 
-type AppRoute = "/" | "/calculator" | "/results";
+type AppRoute =
+  | { page: "home" }
+  | { page: "calculator" }
+  | { page: "results" }
+  | { page: "public-report"; slug: string };
 
-function normalizeRoute(pathname: string): AppRoute {
-  if (pathname === "/calculator") return "/calculator";
-  if (pathname === "/results") return "/results";
-  return "/";
+function parseRoute(pathname: string): AppRoute {
+  if (pathname === "/calculator") return { page: "calculator" };
+  if (pathname === "/results") return { page: "results" };
+  const reportMatch = pathname.match(/^\/reports\/([A-Za-z0-9_-]{6,32})\/?$/);
+  if (reportMatch?.[1]) {
+    return { page: "public-report", slug: reportMatch[1] };
+  }
+  return { page: "home" };
+}
+
+function routeToPath(route: AppRoute): string {
+  switch (route.page) {
+    case "calculator":
+      return "/calculator";
+    case "results":
+      return "/results";
+    case "public-report":
+      return `/reports/${route.slug}`;
+    case "home":
+      return "/";
+  }
 }
 
 function App() {
   const [route, setRoute] = useState<AppRoute>(() =>
-    normalizeRoute(window.location.pathname)
+    parseRoute(window.location.pathname)
   );
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(normalizeRoute(window.location.pathname));
+      setRoute(parseRoute(window.location.pathname));
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -26,8 +48,9 @@ function App() {
   }, []);
 
   const navigate = useCallback((path: string, sectionId?: string) => {
-    const nextRoute = normalizeRoute(path);
-    const targetUrl = sectionId ? `${nextRoute}#${sectionId}` : nextRoute;
+    const nextRoute = parseRoute(path);
+    const basePath = routeToPath(nextRoute);
+    const targetUrl = sectionId ? `${basePath}#${sectionId}` : basePath;
 
     if (window.location.pathname + window.location.hash !== targetUrl) {
       window.history.pushState({}, "", targetUrl);
@@ -45,12 +68,16 @@ function App() {
     }
   }, []);
 
-  if (route === "/calculator") {
+  if (route.page === "calculator") {
     return <Calculator onNavigate={navigate} />;
   }
 
-  if (route === "/results") {
+  if (route.page === "results") {
     return <Results onNavigate={navigate} />;
+  }
+
+  if (route.page === "public-report") {
+    return <PublicReport slug={route.slug} onNavigate={navigate} />;
   }
 
   return <Home onNavigate={navigate} />;

@@ -1,11 +1,15 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Check,
+  Copy,
   Edit3,
+  ExternalLink,
   Loader2,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -13,6 +17,7 @@ import { Footer } from "@/components/Footer";
 import { LeadCaptureCard } from "@/components/LeadCaptureCard";
 import { Navbar } from "@/components/Navbar";
 import { SavingsCharts } from "@/components/SavingsCharts";
+import { WorkloadBreakdownCard } from "@/components/WorkloadBreakdownCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,10 +28,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { analyzeWorkloads, formatCurrency } from "@/lib/costEngine";
+import { getOrCreatePublicReport } from "@/lib/reportsApi";
 import { usePricingCatalog } from "@/lib/usePricingCatalog";
 import { loadWorkloadsFromStorage } from "@/lib/workloadStorage";
 import { validateAllWorkloads } from "@/lib/workloadValidation";
-import type { OptimizationStatus, WorkloadCostBreakdown } from "@/types/cost";
+import type { CreatePublicReportResponse } from "@/types/report";
 
 interface ResultsProps {
   onNavigate: (path: string, sectionId?: string) => void;
@@ -39,201 +45,13 @@ function formatUpdatedDate(isoString?: string): string {
   return parsed.toISOString().slice(0, 10);
 }
 
-function statusBadgeVariant(
-  status: OptimizationStatus
-): "secondary" | "outline" {
-  return status === "applied" ? "secondary" : "outline";
-}
-
-function statusLabel(status: OptimizationStatus): string {
-  switch (status) {
-    case "applied":
-      return "Applied";
-    case "unavailable":
-      return "Unavailable";
-    case "not-applicable":
-      return "Not Applicable";
-  }
-}
-
-function WorkloadBreakdownCard({
-  item,
-  index,
-}: {
-  item: WorkloadCostBreakdown;
-  index: number;
-}) {
-  const title = item.workloadName || `Workload ${index + 1}`;
-  const levers = [
-    { label: "1. Model Downgrade", detail: item.downgrade },
-    { label: "2. Prompt Caching", detail: item.caching },
-    { label: "3. Batch Pricing (24h)", detail: item.batch },
-    {
-      label: "4. Model Routing",
-      detail: {
-        status: item.routing.status,
-        savings: item.routing.savings,
-        explanation: item.routing.explanation,
-      },
-    },
-    {
-      label: "5. Meterline Discount (20%)",
-      detail: {
-        status: item.meterline.status,
-        savings: item.meterline.savings,
-        explanation: item.meterline.explanation,
-      },
-    },
-  ];
-
-  return (
-    <Card className="shadow-xs">
-      <CardHeader className="border-b pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-lg font-semibold">{title}</CardTitle>
-              <Badge variant="outline">
-                {item.monthlyRequests.toLocaleString()} req/mo
-              </Badge>
-            </div>
-            <CardDescription className="mt-1 text-xs">
-              {item.currentProviderName} ({item.currentModelName}) →{" "}
-              <span className="font-semibold text-primary">
-                {item.recommendedProviderName} ({item.recommendedModelName})
-              </span>
-            </CardDescription>
-          </div>
-
-          <div className="text-right">
-            <p className="text-xs text-muted-foreground">
-              Potential Monthly Savings
-            </p>
-            <p className="font-mono text-lg font-bold text-emerald-800">
-              {formatCurrency(item.monthlySavings)}/mo
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-6 pt-5">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border bg-muted/40 p-3">
-            <p className="text-xs text-muted-foreground">Current Monthly Cost</p>
-            <p className="mt-1 font-mono text-lg font-bold">
-              {formatCurrency(item.currentMonthlyCost)}
-            </p>
-          </div>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3">
-            <p className="text-xs text-emerald-900">Optimized Monthly Cost</p>
-            <p className="mt-1 font-mono text-lg font-bold text-emerald-900">
-              {formatCurrency(item.optimizedMonthlyCost)}
-            </p>
-          </div>
-          <div className="rounded-lg border bg-primary/5 p-3">
-            <p className="text-xs text-muted-foreground">Annual Savings</p>
-            <p className="mt-1 font-mono text-lg font-bold text-primary">
-              {formatCurrency(item.annualSavings)}/yr
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-lg border bg-muted/30 p-3.5 text-sm text-foreground">
-          <span className="font-semibold">Recommendation: </span>
-          {item.recommendationSummary}
-        </div>
-
-        <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Sequential Optimization Breakdown
-          </h4>
-          <div className="divide-y rounded-lg border">
-            {levers.map((lever) => (
-              <div
-                key={lever.label}
-                className="flex flex-col justify-between gap-2 p-3 sm:flex-row sm:items-start"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-foreground">
-                      {lever.label}
-                    </span>
-                    <Badge variant={statusBadgeVariant(lever.detail.status)}>
-                      {statusLabel(lever.detail.status)}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {lever.detail.explanation}
-                  </p>
-                </div>
-                <span className="shrink-0 font-mono text-xs font-semibold text-emerald-800">
-                  -{formatCurrency(lever.detail.savings)}/mo
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Top 3 Suitable Model Comparison */}
-        <div className="space-y-3">
-          <div>
-            <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Top {item.topModelOptions.length} Suitable Model Options
-            </h4>
-            <p className="text-xs text-muted-foreground">
-              Filtered strictly for your task type and quality requirement using
-              published list pricing.
-            </p>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            {item.topModelOptions.map((opt) => (
-              <div
-                key={opt.modelId}
-                className="flex flex-col justify-between rounded-lg border bg-background p-3.5"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {opt.providerName}
-                      </p>
-                      <p className="text-sm font-semibold text-foreground">
-                        {opt.modelName}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] capitalize">
-                      {opt.tier}
-                    </Badge>
-                  </div>
-                  <p className="font-mono text-base font-bold text-foreground">
-                    {formatCurrency(opt.monthlyListCost)}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      /mo list
-                    </span>
-                  </p>
-                  <p className="text-xs text-foreground">
-                    <span className="font-semibold">Advantages:</span>{" "}
-                    {opt.advantages}
-                  </p>
-                </div>
-                <p className="mt-2 border-t pt-2 text-[11px] text-muted-foreground">
-                  <span className="font-semibold text-foreground">
-                    Trade-off:
-                  </span>{" "}
-                  {opt.tradeOff}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function Results({ onNavigate }: ResultsProps) {
   const [storedWorkloads] = useState(() => loadWorkloadsFromStorage());
+  const [shareableReport, setShareableReport] =
+    useState<CreatePublicReportResponse | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [copiedShareUrl, setCopiedShareUrl] = useState(false);
+  const [shareRetryNonce, setShareRetryNonce] = useState(0);
 
   const {
     pricingData,
@@ -264,6 +82,57 @@ export function Results({ onNavigate }: ResultsProps) {
       hasValidWorkloads: true,
     };
   }, [pricingData, providers, storedWorkloads]);
+
+  useEffect(() => {
+    if (!analysis || !hasValidWorkloads) return;
+    let cancelled = false;
+
+    getOrCreatePublicReport(analysis, pricingData?.lastUpdated ?? null)
+      .then((saved) => {
+        if (cancelled) return;
+        setShareableReport(saved);
+        setShareError(null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setShareError(
+          err instanceof Error
+            ? err.message
+            : "Could not create a shareable public link right now."
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [analysis, hasValidWorkloads, pricingData?.lastUpdated, shareRetryNonce]);
+
+  const handleEnsureReportUrl = useCallback(async (): Promise<
+    string | undefined
+  > => {
+    if (shareableReport?.reportUrl) {
+      return shareableReport.reportUrl;
+    }
+    if (!analysis) return undefined;
+    const saved = await getOrCreatePublicReport(
+      analysis,
+      pricingData?.lastUpdated ?? null
+    );
+    setShareableReport(saved);
+    setShareError(null);
+    return saved.reportUrl;
+  }, [analysis, pricingData?.lastUpdated, shareableReport]);
+
+  const handleCopyShareLink = async () => {
+    if (!shareableReport?.reportUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareableReport.reportUrl);
+      setCopiedShareUrl(true);
+      window.setTimeout(() => setCopiedShareUrl(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors safely
+    }
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -385,6 +254,92 @@ export function Results({ onNavigate }: ResultsProps) {
                   </p>
                 </div>
               </div>
+
+              {/* Shareable Public Report URL Bar */}
+              <Card className="border-primary/20 bg-background shadow-2xs">
+                <CardContent className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Share2
+                        className="size-4 text-primary"
+                        aria-hidden="true"
+                      />
+                      <span>Shareable Public Report Link</span>
+                    </div>
+                    {shareableReport ? (
+                      <p className="font-mono text-xs break-all text-muted-foreground">
+                        {shareableReport.reportUrl}
+                      </p>
+                    ) : shareError ? (
+                      <p className="text-xs text-amber-800">{shareError}</p>
+                    ) : (
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Loader2
+                          className="size-3 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Saving privacy-safe public report link...</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {shareableReport ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleCopyShareLink}
+                        >
+                          {copiedShareUrl ? (
+                            <>
+                              <Check
+                                className="size-3.5 text-emerald-700"
+                                aria-hidden="true"
+                              />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3.5" aria-hidden="true" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            onNavigate(`/reports/${shareableReport.slug}`)
+                          }
+                        >
+                          <span>Open Public Report</span>
+                          <ExternalLink
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </>
+                    ) : (
+                      shareError && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setShareError(null);
+                            setShareRetryNonce((n) => n + 1);
+                          }}
+                        >
+                          <RefreshCw className="size-3.5" aria-hidden="true" />
+                          <span>Retry Save Link</span>
+                        </Button>
+                      )
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
 
               {/* Overall Cost Summary (5 cards) */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -524,6 +479,8 @@ export function Results({ onNavigate }: ResultsProps) {
                 currentMonthlySpend={analysis.totalCurrentMonthlyCost}
                 optimizedMonthlySpend={analysis.totalOptimizedMonthlyCost}
                 monthlySavings={analysis.totalMonthlySavings}
+                reportUrl={shareableReport?.reportUrl}
+                onEnsureReportUrl={handleEnsureReportUrl}
               />
 
               {/* Charts */}
