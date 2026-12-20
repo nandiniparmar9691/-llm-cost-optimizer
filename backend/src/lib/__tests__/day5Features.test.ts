@@ -181,7 +181,7 @@ test("2. POST /api/leads inserts lead, handles duplicates, and retains lead if R
         html: string;
       };
       assert.equal(body.to[0], "alex@acme.dev");
-      assert.ok(body.html.includes("http://localhost:5173/results"));
+      assert.ok(body.html.includes("http://localhost:5173/reports/abc123xyz"));
       if (shouldFailEmail) {
         return new Response("Resend error", { status: 500 });
       }
@@ -195,7 +195,7 @@ test("2. POST /api/leads inserts lead, handles duplicates, and retains lead if R
   const address = server.address() as AddressInfo;
 
   try {
-    // Valid submission with email success
+    // Valid submission with email success and real shareable report URL
     const res1 = await fetch(`http://127.0.0.1:${address.port}/api/leads`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -207,6 +207,7 @@ test("2. POST /api/leads inserts lead, handles duplicates, and retains lead if R
         monthlySavings: 600,
         currentMonthlySpend: 1500,
         optimizedMonthlySpend: 900,
+        reportUrl: "http://localhost:5173/reports/abc123xyz",
       }),
     });
     assert.equal(res1.status, 201);

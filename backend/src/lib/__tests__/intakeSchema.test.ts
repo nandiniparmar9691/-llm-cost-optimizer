@@ -3,7 +3,11 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { createApp } from "../../index.ts";
 import { parseAndValidateIntakeJson } from "../intakeSchema.ts";
-import { IntakeServiceError, parseWorkloadDescription } from "../llmClient.ts";
+import {
+  IntakeServiceError,
+  normalizeGeminiModel,
+  parseWorkloadDescription,
+} from "../llmClient.ts";
 
 test("1. validates well-formed LLM JSON with multiple workloads and inferred fields", () => {
   const raw = JSON.stringify({
@@ -241,5 +245,130 @@ test("6. POST /api/intake/parse validates short input and returns manual fallbac
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
     if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+  }
+});
+
+test("7. normalizes Gemini models, sends API key via header, and retries deprecated gemini-2.5-flash 404 onto gemini-3.5-flash-lite", async () => {
+  assert.equal(normalizeGeminiModel("  models/gemini-3.5-flash-lite "), "gemini-3.5-flash-lite");
+  assert.equal(normalizeGeminiModel('"gemini-3.6-flash"'), "gemini-3.6-flash");
+  assert.equal(normalizeGeminiModel(""), "gemini-3.5-flash-lite");
+
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevModel = process.env.GEMINI_MODEL;
+  const prevOpenAi = process.env.OPENAI_API_KEY;
+  const prevFetch = globalThis.fetch;
+
+  process.env.GEMINI_API_KEY = "test-gemini-header-key";
+  process.env.GEMINI_MODEL = "gemini-2.5-flash";
+  delete process.env.OPENAI_API_KEY;
+
+  const calledUrls: string[] = [];
+  const sentHeaders: Record<string, string>[] = [];
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calledUrls.push(url);
+    sentHeaders.push((init?.headers as Record<string, string>) ?? {});
+
+    if (url.includes("/models/gemini-2.5-flash:generateContent")) {
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 404,
+            status: "NOT_FOUND",
+            message: "This model models/gemini-2.5-flash is no longer available to new users.",
+          },
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    workloads: [
+                      {
+                        name: "Support Bot",
+                        provider: "openai",
+                        modelId: "gpt-6.3-astra",
+                        monthlyRequests: 40000,
+                        avgInputTokens: 1000,
+                        avgOutputTokens: 500,
+                        taskType: "chat",
+                        qualityRequirement: "good-enough",
+                        repeatedPrefixPercent: null,
+                        batchWaitPercent: null,
+                        inferredFields: ["provider", "modelId", "taskType"],
+                        inferenceNotes: { modelId: "Mapped GPT-4o" },
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+        usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 150 },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  try {
+    const fakeBudget = {
+      async reserveForGemini() {
+        return {
+          usageDate: "2026-12-20",
+          model: "gemini-2.5-flash",
+          reservedCostUsd: 0.01,
+          estimatedInputTokens: 500,
+        };
+      },
+      async finalizeForGemini() {},
+    };
+
+    const result = await parseWorkloadDescription(
+      "We run 40k customer support chats per month on GPT-4o.",
+      { budgetService: fakeBudget as never }
+    );
+
+    assert.equal(calledUrls.length, 2);
+    assert.ok(calledUrls[0]?.endsWith("/models/gemini-2.5-flash:generateContent"));
+    assert.ok(calledUrls[1]?.endsWith("/models/gemini-3.5-flash-lite:generateContent"));
+    assert.equal(calledUrls[0]?.includes("test-gemini-header-key"), false);
+    assert.equal(sentHeaders[0]?.["x-goog-api-key"], "test-gemini-header-key");
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+    assert.equal(result.workloads.length, 1);
+
+    // Non-alias invalid model still throws 502 AI_REQUEST_FAILED
+    process.env.GEMINI_MODEL = "nonexistent-model";
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({ error: { code: 404, status: "NOT_FOUND", message: "Model not found" } }),
+        { status: 404 }
+      );
+    await assert.rejects(
+      () =>
+        parseWorkloadDescription("We run 40k customer support chats.", {
+          budgetService: fakeBudget as never,
+        }),
+      (err: unknown) =>
+        err instanceof IntakeServiceError &&
+        err.code === "AI_REQUEST_FAILED" &&
+        err.statusCode === 502
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    else delete process.env.GEMINI_API_KEY;
+    if (prevModel !== undefined) process.env.GEMINI_MODEL = prevModel;
+    else delete process.env.GEMINI_MODEL;
+    if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+    else delete process.env.OPENAI_API_KEY;
   }
 });
